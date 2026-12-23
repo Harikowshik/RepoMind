@@ -40,9 +40,11 @@ For script-based apps, look for the `<module>` symbol. It represents top-level c
 2. Search for **Flask** and select the class. Click a method or caller to open its source. Use **Graph** to switch from direct calls to the whole repository. Filter by module name and click a node.
 3. In **Changes**, compare the working tree with HEAD or its parent. The refresh icon reparses changed local files. Reimport a GitHub link to fetch newer remote commits.
 4. Open **Insights** to see retrieval p95 and nonempty result rate over up to 500 submitted searches. A match is not a correctness judgment.
-5. Return to RepoMind and ask **Where is clone_command used?** in **Ask**. Click **Find sources**, then **Local review**. Local output lists static calls. Gemini mode sends two requests only after an explicit click. The second includes the generated draft. Both calls may incur charges. Inspect the displayed source first.
+5. In **Ask**, type a project question or click **Explain this project in detail**. Local answers combine README passages, imports and matching call sequences. Click numbered code references to open the source. For a generated explanation, expand **Set up Gemini**, enter a replacement key and a model ID, then review the excerpts and click **Send to Gemini**. The temporary form values clear when you leave Ask. Two requests go to Google, with the second reviewing the draft. Both may incur charges.
 
 ## How it works
+
+**Graph** opens on connected files, centered on the file calling the most other files. Click another file to recenter. Lines group connections in both directions. Choose **Direct connections** for the selected definition or **Whole repository** for all symbols.
 
 In **Graph → Call order**, choose a caller to see each resolved call in source order. Select a line to inspect the call site or a method to open the implementation. This is a static view. It does not simulate conditions, loops, callbacks or runtime dispatch.
 

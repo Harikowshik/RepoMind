@@ -2,6 +2,7 @@
 import {useState,useEffect,useRef} from 'react'
 import {GitBranch,Box,Search,FolderGit2,Network,ChartColumn,ArrowRight,RefreshCw,Plus,Code2,MessageSquareText,FileCode,ChevronRight,Layers,Copy,Check,X} from 'lucide-react'
 import MapView from './Map'
+import Questions from './Questions'
 import Overview from './Overview'
 
 const sections=[['Explorer',Code2],['Project',FolderGit2],['Graph',Network],['Changes',GitBranch],['Insights',ChartColumn],['Ask',MessageSquareText]]
@@ -32,13 +33,13 @@ export default function Page(){
  const [projects,setProjects]=useState([]),[project,choose]=useState('local'),[data,show]=useState(null)
  const [tab,view]=useState('Explorer'),[repo,url]=useState(''),[busy,progress]=useState(''),[error,fail]=useState('')
  const [draft,type]=useState(''),[q,query]=useState(''),[offset,page]=useState(0),[rows,graph]=useState([])
- const [previous,base]=useState(true),[diff,changes]=useState(null),[reply,answer]=useState(null),[waiting,wait]=useState(false)
+ const [previous,base]=useState(true),[diff,changes]=useState(null)
  const [open,toggle]=useState(true),[loading,spin]=useState(true),[history,remember]=useState([])
  const request=useRef(0)
  const s=data?.selected
  async function search(text='',name='',id=project,skip=0,target=0){
    const n=++request.current
-   fail('');spin(true);answer(null);wait(false)
+   fail('');spin(true);
    try{
      const d=await api('search?'+qs({project:id,q:text,name,offset:skip}))
      if(n!==request.current)return
@@ -74,13 +75,6 @@ export default function Page(){
    }catch(e){fail(e.message)}finally{progress('')}
  }
  function pick(name,target=0){view('Explorer');search(q,name,project,offset,target)}
- async function ask(online){
-   const n=request.current;wait(true);fail('')
-   try{
-     const r=await api('ask',{project,q,online,fingerprint:data.fingerprint})
-     if(n===request.current){answer(r);remember(h=>[{q,r},...h].slice(0,10))}
-   }catch(e){if(n===request.current)fail(e.message)}finally{if(n===request.current)wait(false)}
- }
  const link=(name,note)=><button key={name} className="row" onClick={()=>pick(name)}><span>{name}</span><small>{note}</small><ChevronRight/></button>
  return <div className="shell">
  <aside><div className="brand"><span><Layers/></span>RepoMind</div>
@@ -93,7 +87,7 @@ export default function Page(){
  {open&&<form className="import" onSubmit={e=>{e.preventDefault();index(false)}}><label htmlFor="repo">GitHub repository URL</label><div className="flex"><input id="repo" required maxLength={200} disabled={!!busy} value={repo} onChange={e=>url(e.target.value)} placeholder="https://github.com/pallets/flask"/><button className="primary" disabled={!!busy}>Analyze repository <ArrowRight/></button></div><small>Use a trusted Python repository. Git downloads a separate copy.</small></form>}
  {busy&&<div role="status">{busy}</div>}{error&&<div role="alert">{error}</div>}
  <div className="heading"><h1>{tab==='Explorer'?'Code explorer':tab==='Ask'?'Ask RepoMind':tab}</h1><small>{data?.mode}</small></div>
- <form className="search" onSubmit={e=>{e.preventDefault();if(tab!=='Ask')view('Explorer');search(draft.trim())}}><Search/><input aria-label="Search code" maxLength={500} placeholder={tab==='Ask'?'Ask a question about this repository':'Search functions, classes, or keywords…'} value={draft} onChange={e=>type(e.target.value)}/><button disabled={loading}>{loading?'Searching…':tab==='Ask'?'Find sources':'Search'}</button></form>
+ {tab!=='Ask'&&<form className="search" onSubmit={e=>{e.preventDefault();view('Explorer');search(draft.trim())}}><Search/><input aria-label="Search code" maxLength={500} placeholder="Search functions, classes, or keywords?" value={draft} onChange={e=>type(e.target.value)}/><button disabled={loading}>{loading?'Searching?':'Search'}</button></form>}
  {data&&<>
  <div className="meta"><span>{data.files} Python {data.files===1?'file':'files'}</span><span>{data.total} symbols</span><span>{data.edges} call links</span><span>{data.sites} call sites</span><span>{data.ms} ms</span></div>
  {tab==='Project'&&<Overview info={info} pick={pick}/>}
@@ -107,12 +101,6 @@ export default function Page(){
  {tab==='Graph'&&<MapView rows={rows} selected={s} pick={pick}/>}
  {tab==='Changes'&&<article><div className="bar">Compare with<select aria-label="Git baseline" value={String(previous)} onChange={e=>base(e.target.value==='true')}><option value="true">Previous commit</option><option value="false">HEAD</option></select></div><div className="pad">{!diff?'Reading Git…':!diff.available?'Baseline unavailable.':!diff.changes.length?'No indexed definitions changed.':diff.changes.map(x=><div key={x.name}>{link(x.name,x.callers+' callers')}{x.tests.map(t=>link(t,'Suggested test'))}</div>)}</div></article>}
  {tab==='Insights'&&<article className="pad"><h2>Search performance</h2><p>Last 500 submitted searches for this project. Match rate counts nonempty results.</p><div className="cards">{[['Searches',data.stats.queries],['p95 latency',data.stats.p95===null?'—':data.stats.p95+' ms'],['Match rate',data.stats.match===null?'—':data.stats.match+'%'],['Index time',data.indexTime+' s']].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div><h3>Skipped files · {data.skipped.length}</h3>{data.skipped.map(x=><p key={x}>{x}</p>)}</article>}
- {tab==='Ask'&&<article className="pad"><h2>{q||'Find sources first'}</h2>
- {data.evidence?<><details open={!reply}><summary>Review excerpts</summary><pre className="answer">{data.evidence}</pre></details>
- <p>Local review traces calls. Gemini makes two requests to Google. The first sends the question and excerpts. The second includes the draft for review. Check for secrets before sending.</p>
- <div className="flex"><button className="primary" disabled={loading||waiting} onClick={()=>ask(false)}>Local review</button><button disabled={!data.ready||waiting||loading} onClick={()=>ask(true)}>Send to Gemini</button></div>
- {!data.ready&&<small>Gemini is off. Start with -Gemini to enter a model and key locally.</small>}
- {waiting&&<p>Reviewing sources…</p>}{reply&&<><pre className="answer">{reply.response}</pre><small>{reply.citations}</small></>}</>:<p>Search for a symbol or question with matching keywords.</p>}
- {history.length>0&&<h3>Session history</h3>}{history.map(({q,r},i)=><details key={i}><summary>{q}</summary><pre className="answer">{r.response}</pre></details>)}</article>}
+ {tab==='Ask'&&<Questions api={api} project={project} data={data} pick={pick} history={history} remember={remember}/>}
  </>}</div></main></div>
 }

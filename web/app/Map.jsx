@@ -1,8 +1,9 @@
 import {ReactFlow,Controls,Background,Position,MarkerType} from '@xyflow/react'
 import {useMemo,useState} from 'react'
+import FileMap from './FileMap'
 
 export default function MapView({rows,selected,pick}){
- const [scope,scopeTo]=useState('focus')
+ const [scope,scopeTo]=useState('files')
  const [filter,filterBy]=useState('')
  const [sequence,choose]=useState('')
  const sources=rows.filter(r=>r.calls.length).sort((a,b)=>b.calls.length-a.calls.length)
@@ -30,9 +31,9 @@ export default function MapView({rows,selected,pick}){
    return {nodes,edges}
  },[rows,selected,filter,scope])
  return <article>
- <div className="bar"><strong>Dependency graph</strong><select aria-label="Graph scope" value={scope} onChange={e=>scopeTo(e.target.value)}><option value="focus">Direct connections</option><option value="sequence">Call order</option><option value="all">Whole repository</option></select>
+ <div className="bar"><strong>Dependency graph</strong><select aria-label="Graph scope" value={scope} onChange={e=>scopeTo(e.target.value)}><option value="files">Connected files</option><option value="focus">Direct connections</option><option value="sequence">Call order</option><option value="all">Whole repository</option></select>
  {scope==='all'&&<input placeholder="Filter nodes" value={filter} onChange={e=>filterBy(e.target.value)}/>}</div>
- {scope==='sequence'?<div className="pad">
+ {scope==='files'&&new Set(rows.map(r=>r.file)).size>1?<FileMap rows={rows} pick={pick}/>:scope==='sequence'?<div className="pad">
  {source?<><select aria-label="Caller" style={{width:'100%'}} value={source.id} onChange={e=>choose(e.target.value)}>
  {sources.map(r=><option key={r.id} value={r.id}>{r.id} ({Object.values(r.sites).flat().length})</option>)}</select>
  <p>Resolved calls in source order. Branches, loops and nested expressions may change runtime order.</p>

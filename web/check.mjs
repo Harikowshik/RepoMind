@@ -23,7 +23,8 @@ try{
  await click('Insights')
  await see('Match rate')
  await click('Ask')
- await click('Local review')
+ await page.getByLabel('Project question').fill('scan')
+ await page.locator('article form button').click()
  await see('Called by:')
  await click('Explorer')
  await page.setViewportSize({width:390,height:844})
@@ -32,7 +33,7 @@ try{
  await page.setViewportSize({width:1360,height:880})
  await page.getByLabel('GitHub repository URL').fill('wrong')
  await click('Analyze repository')
- await page.getByRole('alert').waitFor()
+ await page.locator('main [role=alert]').waitFor()
  if(process.env.TEST_IMPORT){
    await page.getByLabel('GitHub repository URL').fill('https://github.com/pallets/flask')
    await click('Analyze repository')
