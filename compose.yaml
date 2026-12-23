@@ -1,0 +1,40 @@
+services:
+  studio:
+    build: .
+    ports:
+      - "127.0.0.1:8780:8780"
+    environment:
+      REPOMIND_REDIS_URL: redis://redis:6379/0
+      REPOMIND_DATABASE_URL: postgresql://repomind:${POSTGRES_PASSWORD:?Set a random alphanumeric POSTGRES_PASSWORD}@postgres/repomind
+    volumes: ["workspace:/data"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      worker: { condition: service_started }
+  worker:
+    build: .
+    command: ["celery","-A","repomind.jobs:worker","worker","--concurrency=1","--loglevel=warning"]
+    environment:
+      REPOMIND_REDIS_URL: redis://redis:6379/0
+    volumes: ["workspace:/data"]
+    depends_on:
+      redis: { condition: service_healthy }
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: repomind
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes: ["metrics:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD","pg_isready","-U","repomind"]
+      interval: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD","redis-cli","ping"]
+      interval: 5s
+      retries: 10
+volumes:
+  metrics:
+  workspace:

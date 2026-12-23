@@ -1,7 +1,12 @@
 **
 !repomind/
 !repomind/*.py
-!repomind/app.html
 !demo/
 !demo/*.py
-!requirements-hybrid.txt
+!requirements-studio.txt
+!requirements-services.txt
+!web/
+!web/package*.json
+!web/next.config.mjs
+!web/app/
+!web/app/**
