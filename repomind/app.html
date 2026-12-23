@@ -1,0 +1,63 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RepoMind · Code explorer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6fa;color:#17263b;font:15px/1.5 system-ui}
+main,header{max-width:1180px;margin:auto;padding:22px 4%}header{display:flex;align-items:center;gap:12px}
+b{font-size:21px;letter-spacing:-1px}i{font: bold 18px monospace;background:#173b36;color:#8df2ca;padding:9px;border-radius:11px}
+small{color:#53627a}header small{margin-left:auto}h1{font-size:clamp(25px,4vw,38px);letter-spacing:-1.4px;margin:0 0 16px}
+form{display:flex;gap:8px}input,button,article,aside,details{border:1px solid #dde3eb;border-radius:12px;background:white;padding:13px;font:inherit;color:inherit}
+input{flex:1;min-width:0}button{cursor:pointer}form button,#ask{background:#156953;color:white;padding-inline:22px}
+section{display:grid;grid-template-columns:29% 1fr;gap:16px;margin:22px 0}aside,article{min-width:0;padding:20px;overflow-wrap:anywhere}aside{max-height:75vh;overflow:auto}
+h2{font:600 19px monospace;margin:0}h3,summary{font-size:12px;text-transform:uppercase;letter-spacing:1.3px;color:#52667b}summary{cursor:pointer}
+nav button{display:block;width:100%;text-align:left;font:14px/1.5 monospace;border:0;margin:4px 0;overflow-wrap:anywhere}
+nav button:hover,.active{background:#def5ec;color:#115a45}pre{background:#15263b;color:#c5f3dc;padding:18px;border-radius:10px;overflow:auto;font:14px/1.75 monospace}
+#response{white-space:pre-wrap}button:disabled{opacity:.5;cursor:default}#preview{white-space:pre-wrap}
+@media(max-width:720px){section{grid-template-columns:1fr}aside{max-height:220px}header small{font-size:11px}}
+</style>
+<header><i>&lt;/&gt;</i><b>RepoMind</b><small id="stats"></small></header>
+<main><h1>Explore your codebase</h1>
+<form><input id="query" aria-label="Search code" maxlength="500" placeholder="Try “Where is the loyalty discount applied?”"><button>Search</button></form>
+<p id="status" role="status"></p>
+<section><aside><h3>Symbols</h3><nav id="list"></nav></aside>
+<article id="panel"><h2 id="title"></h2><small id="file"></small><pre id="code"></pre>
+<h3>Calls</h3><nav id="calls"></nav><h3>Change impact · nearest callers first</h3><nav id="impact"></nav></article></section>
+<details id="ai" hidden><summary>Ask Gemini · review sources</summary>
+<p>Sending shares the submitted question and these excerpts with Google. Check for secrets first.</p>
+<pre id="preview"></pre><button id="ask">Send to Gemini</button> <small id="hint"></small><p id="response" role="status"></p></details></main>
+<script>
+const el=id=>document.getElementById(id), set=(id,text)=>el(id).textContent=text;
+let question='',version=0;
+function link(id,name,label,active=false){
+ const btn=document.createElement('button');btn.textContent=label;btn.onclick=()=>load(name);
+ if(active)btn.className='active';el(id).append(btn)
+}
+async function load(name=''){
+ const v=++version;el('ai').hidden=true;set('response','');set('status','Searching…');
+ try{
+ const data=await (await fetch('/search?'+new URLSearchParams({q:question,name}))).json();
+ if(v!==version)return;
+ const s=data.selected;
+ set('stats','Python · '+data.total+' symbols · '+data.skipped.length+' skipped');
+ set('status',s?'':'No matching definitions. Try a function name or a shorter query.');
+ for(const id of ['list','calls','impact'])set(id,'');
+ el('panel').hidden=!s;if(!s)return;
+ data.results.forEach(k=>link('list',k,k,k===s.name));
+ set('title',s.name);set('file',s.file+' · lines '+s.line+'–'+s.end);
+ set('code',s.code.split('\n').map((l,i)=>String(i+s.line).padStart(3)+'   '+l).join('\n'));
+ for(const [k,line] of Object.entries(s.calls))link('calls',k,k+' · L'+line);
+ for(const x of data.impact)link('impact',x.name,x.depth+'  '+x.name+' · L'+x.line+' → '+x.via);
+ for(const id of ['calls','impact'])if(!el(id).children.length)set(id,'None resolved');
+ el('ai').hidden=!data.evidence;el('ai').open=false;set('preview',question+'\n\n'+data.evidence);
+ el('ask').disabled=!data.ready;set('hint',data.ready?'':'Set GEMINI_API_KEY and GEMINI_MODEL, then restart.');
+ }catch{set('status','Cannot reach RepoMind. Restart the local server.')}
+}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();question=el('query').value;load()};
+el('ask').onclick=async()=>{
+ const v=version;el('ask').disabled=true;set('response','Generating…');
+ try{const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:question})});
+ const data=await r.json();if(v===version)set('response',data.answer||'Request failed.')}
+ catch{if(v===version)set('response','Connection failed.')}
+ finally{if(v===version)el('ask').disabled=false}
+};load();
+</script></html>
