@@ -19,10 +19,19 @@ nav button:hover,.active{background:#def5ec;color:#115a45}pre{background:#15263b
 #graph strong{background:#165949;color:white;border-radius:9px;padding:9px;font:14px monospace}
 #log{font:13px/1.8 monospace;white-space:pre-wrap}
 select{padding:9px;border:1px solid #ccd5de;border-radius:8px}
+#source{background:#e6f3ed;border:1px solid #c9e5d9;border-radius:16px;padding:18px;margin-bottom:20px}
+#source label{font-weight:650}#importForm{margin:9px 0}
+#back{padding:4px 10px;font-size:13px;margin-left:8px}
+#notice{display:block;overflow-wrap:anywhere;color:#235647}
+@media(max-width:620px){#importForm{flex-direction:column}}
 </style>
 <header><i>&lt;/&gt;</i><b>RepoMind</b><small id="stats"></small></header>
 <main><h1>Explore your codebase</h1>
-<form><input id="query" aria-label="Search code" maxlength="500" placeholder="Try “Where is the loyalty discount applied?”"><button>Search</button></form>
+<div id="source"><label for="repo">GitHub repository URL</label>
+<form id="importForm"><input id="repo" required maxlength="200" spellcheck="false" placeholder="https://github.com/pallets/flask"><button id="analyze">Analyze repository</button></form>
+<small id="notice" role="status">Paste a trusted Python repository link or owner/repository.</small></div>
+<p>Exploring <strong id="current"></strong><button id="back" hidden>Return to local project</button></p>
+<form id="searchForm"><input id="query" aria-label="Search code" maxlength="500" placeholder="Search functions, classes or keywords"><button>Search</button></form>
 <p id="status" role="status"></p>
 <details id="review"><summary>Review Git changes</summary>
 <p><select id="base" aria-label="Compare working tree with"><option value="0">Working tree vs HEAD</option><option value="1">Working tree vs previous commit</option></select></p>
@@ -36,6 +45,25 @@ select{padding:9px;border:1px solid #ccd5de;border-radius:8px}
 <script>
 const el=id=>document.getElementById(id), set=(id,text)=>el(id).textContent=text;
 let question='',version=0;
+let project=sessionStorage.getItem('project')||'';
+function switchTo(key){
+ project=key;sessionStorage.setItem('project',key);
+ question='';el('query').value='';el('review').open=false;set('diff','');
+ el('panel').hidden=true;set('list','');set('current','Loading…');load();
+}
+el('back').onclick=()=>{set('notice','Local project selected.');switchTo('')};
+el('importForm').onsubmit=async e=>{
+ e.preventDefault();
+ const btn=el('analyze');btn.disabled=true;el('repo').disabled=true;
+ btn.textContent='Analyzing…';set('notice','Downloading the repository and indexing Python definitions…');
+ try{
+ const r=await fetch('/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({repo:el('repo').value.trim()})});
+ const data=await r.json();
+ if(!r.ok){set('notice',data.error||'Import failed.');return}
+ set('notice','Ready · '+data.label);switchTo(data.project);
+ }catch{set('notice','Cannot reach the import service. Check your connection and retry.')}
+ finally{btn.disabled=false;el('repo').disabled=false;btn.textContent='Analyze repository'}
+};
 function link(id,name,label,active=false){
  const btn=document.createElement('button');btn.textContent=label;btn.onclick=()=>load(name);
  if(active)btn.className='active';el(id).append(btn)
@@ -43,7 +71,10 @@ function link(id,name,label,active=false){
 async function review(){
  set('diff','Reading Git…');
  try{
- const d=await (await fetch('/changes?previous='+el('base').value)).json();
+ const key=project;
+ const d=await (await fetch('/changes?'+new URLSearchParams({previous:el('base').value,project}))).json();
+ if(key!==project)return;
+ if(d.error){set('diff',d.error);return}
  set('diff',!d.available?'No Git baseline available.':d.changes.length?'':'No indexed definitions changed.');
  for(const row of d.changes){
  link('diff',row.name,row.name+' · '+row.callers+' affected callers');
@@ -69,8 +100,10 @@ function graph(s,impact){
 async function load(name=''){
  const v=++version;el('ai').hidden=true;set('response','');set('status','Searching…');
  try{
- const data=await (await fetch('/search?'+new URLSearchParams({q:question,name}))).json();
+ const data=await (await fetch('/search?'+new URLSearchParams({q:question,name,project}))).json();
  if(v!==version)return;
+ if(data.error){set('notice',data.error);if(project)switchTo('');return}
+ set('current',data.label);el('back').hidden=!project;
  const s=data.selected;
  set('stats',data.mode+' · '+data.total+' symbols · '+data.skipped.length+' skipped');
  set('status',s?'':'No matching definitions. Try a function name or a shorter query.');
@@ -87,10 +120,10 @@ async function load(name=''){
  el('ask').disabled=!data.ready;set('hint',data.ready?'':'Set GEMINI_API_KEY and GEMINI_MODEL, then restart.');
  }catch{set('status','Cannot reach RepoMind. Restart the local server.')}
 }
-document.querySelector('form').onsubmit=e=>{e.preventDefault();question=el('query').value;load()};
+el('searchForm').onsubmit=e=>{e.preventDefault();question=el('query').value;load()};
 el('ask').onclick=async()=>{
  const v=version;el('ask').disabled=true;set('response','Generating…');
- try{const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:question})});
+ try{const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:question,project})});
  const data=await r.json();if(v===version)set('response',[data.answer||'Request failed.',data.citations].filter(Boolean).join('\n\n'))}
  catch{if(v===version)set('response','Connection failed.')}
  finally{if(v===version)el('ask').disabled=false}

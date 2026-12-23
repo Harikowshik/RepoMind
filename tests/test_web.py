@@ -14,6 +14,10 @@ class Web(unittest.TestCase):
         server.host = f"127.0.0.1:{server.server_port}"
         server.items, server.skipped = scan("demo")
         server.root = "demo"
+        server.projects = {}
+        server.hybrid = False
+        server.import_lock = threading.Lock()
+        self.addCleanup(server.projects.clear)
         server.search = Search(server.items)
         self.url = "http://" + server.host
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -23,6 +27,29 @@ class Web(unittest.TestCase):
     def test_changes(self):
         with urlopen(self.url+"/changes?previous=1") as response:
             self.assertEqual(json.load(response)["base"], "HEAD~1")
+
+    @patch("repomind.__main__.subprocess.run")
+    def test_import(self, run):
+        from pathlib import Path
+        def checkout(cmd, **kwargs):
+            root = Path(cmd[-1])
+            root.mkdir()
+            (root/"example.py").write_text("def greeting(): return 1")
+        run.side_effect = checkout
+        def submit(repo):
+            return urlopen(Request(self.url+"/import",json.dumps({"repo":repo}).encode(),
+                                   {"Origin":self.url,"Content-Type":"application/json"}))
+        with self.assertRaises(HTTPError) as error:
+            submit("https://example.com/a/b")
+        self.assertEqual(error.exception.code,400)
+        run.assert_not_called()
+        with submit("https://github.com/example/project") as response:
+            key = json.load(response)["project"]
+        run.side_effect = OSError()
+        with urlopen(self.url+"/search?project="+key+"&q=greeting") as response:
+            self.assertEqual(json.load(response)["selected"]["name"],"example.greeting")
+        with urlopen(self.url+"/search") as response:
+            self.assertEqual(json.load(response)["total"],4)
 
     def test_search(self):
         with urlopen(self.url) as page:

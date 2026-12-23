@@ -3,6 +3,8 @@ Find a Python definition, read its source and trace which callers could be affec
 
 ## Try it in one minute
 
+In the dashboard, paste a trusted Python repository URL such as https://github.com/pallets/flask into **GitHub repository URL** and click **Analyze repository**. Search the imported code or select **Return to local project**. Each tab remembers its selection. The server keeps the three latest temporary checkouts until shutdown. Imports require Git and network access. Projects over 2,000 symbols use BM25 alone.
+
 Use Python 3.12 or newer. No pip installs or database setup.
 
     python -m repomind demo
