@@ -20,8 +20,8 @@ def citation_status(text, count):
     return f"{len(refs)} source(s) referenced. Verify each claim against the excerpts."
 
 
-def answer(question, evidence):
-    model = os.environ["GEMINI_MODEL"]
+def answer(question, evidence, *, model=None, key=None):
+    model = model or os.environ["GEMINI_MODEL"]
     if not re.fullmatch(r"gemini-[A-Za-z0-9.-]+", model):
         raise ValueError("Invalid model")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -30,7 +30,7 @@ def answer(question, evidence):
     body = {"systemInstruction":{"parts":[{"text":prompt}]},
             "contents":[{"parts":[{"text":question},{"text":evidence}]}]}
     request = Request(url, json.dumps(body).encode(),
-                      {"x-goog-api-key":os.environ["GEMINI_API_KEY"], "Content-Type":"application/json"})
+                      {"x-goog-api-key":key or os.environ["GEMINI_API_KEY"], "Content-Type":"application/json"})
     with urlopen(request, timeout=40) as response:
         parts = json.load(response)["candidates"][0]["content"]["parts"]
     return "\n".join(p.get("text","") for p in parts if not p.get("thought"))

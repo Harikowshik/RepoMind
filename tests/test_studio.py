@@ -48,6 +48,21 @@ class Studio(unittest.TestCase):
             self.assertEqual(self.client.post("/api/ask",json=body).status_code,409)
         self.assertEqual(len(self.client.get("/api/graph?project=local").json()),2)
 
+    def test_project_questions(self):
+        def ask(**args):
+            return self.client.post("/api/explain",json={"project":"local",**args})
+        preview = ask(q="Explain this project in detail").json()
+        self.assertIn("core.caller",preview["response"])
+        self.assertIn("core.hello",preview["response"])
+        with patch("repomind.studio.answer",return_value="Answer [1]") as model:
+            self.assertEqual(ask(q="hello",online=True,fingerprint=preview["fingerprint"]).status_code,409)
+            model.assert_not_called()
+            response = ask(q="Explain this project in detail",online=True,key="dummy-private",
+                           model="gemini-test",fingerprint=preview["fingerprint"])
+            self.assertEqual(response.status_code,200)
+            self.assertEqual(model.call_count,2)
+            self.assertNotIn("dummy-private",response.text)
+
     def test_refresh(self):
         (self.root/"other.py").write_text("class New: pass")
         self.assertEqual(self.job(self.client.post("/api/refresh?project=local",json={}))["status"],"ready")
