@@ -1,0 +1,7 @@
+**
+!repomind/
+!repomind/*.py
+!repomind/app.html
+!demo/
+!demo/*.py
+!requirements-hybrid.txt

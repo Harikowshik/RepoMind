@@ -83,7 +83,8 @@ def main():
     args = parser.parse_args()
     if not Path(args.root).is_dir():
         parser.error("Choose a project directory")
-    with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
+    bind = "0.0.0.0" if os.getenv("REPOMIND_CONTAINER") == "1" else "127.0.0.1"
+    with ThreadingHTTPServer((bind,args.port),Handler) as server:
         server.root = Path(args.root).resolve()
         server.items, server.skipped = scan(args.root)
         try:
