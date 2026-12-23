@@ -91,7 +91,7 @@ document.querySelector('form').onsubmit=e=>{e.preventDefault();question=el('quer
 el('ask').onclick=async()=>{
  const v=version;el('ask').disabled=true;set('response','Generating…');
  try{const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:question})});
- const data=await r.json();if(v===version)set('response',data.answer||'Request failed.')}
+ const data=await r.json();if(v===version)set('response',[data.answer||'Request failed.',data.citations].filter(Boolean).join('\n\n'))}
  catch{if(v===version)set('response','Connection failed.')}
  finally{if(v===version)el('ask').disabled=false}
 };load();

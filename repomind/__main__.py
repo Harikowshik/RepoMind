@@ -8,7 +8,7 @@ from .index import scan
 from .history import changes, history
 from .explore import impact
 from .retrieval import Search
-from .gemini import answer, context
+from .gemini import answer, context, citation_status
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -65,10 +65,12 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(q,str) or not q.strip() or len(q)>500:
                 return self.send({},400)
             items = self.server.items
-            evidence = context(items,self.server.search(q))
+            sources = self.server.search(q)[:4]
+            evidence = context(items,sources)
             if not evidence:
                 return self.send({},400)
-            self.send(dict(answer=answer(q,evidence)))
+            text = answer(q,evidence)
+            self.send(dict(answer=text, citations=citation_status(text,len(sources))))
         except (OSError, KeyError, IndexError, TypeError, ValueError):
             self.send(dict(answer="Gemini unavailable. Check model, key, quota and network."),502)
 

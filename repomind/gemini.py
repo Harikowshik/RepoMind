@@ -9,6 +9,17 @@ def context(items, names):
                        for i, s in enumerate((items[n] for n in names[:4]), 1))
 
 
+def citation_status(text, count):
+    """Check reference bounds only. This cannot verify factual support."""
+    refs = {int(n) for n in re.findall(r"\[(\d{1,6})\]", text)}
+    if not refs:
+        return "No numbered sources. Verify the answer manually."
+    invalid = sorted(ref for ref in refs if not 1 <= ref <= count)
+    if invalid:
+        return "Unknown source numbers: " + ", ".join(map(str, invalid))
+    return f"{len(refs)} source(s) referenced. Verify each claim against the excerpts."
+
+
 def answer(question, evidence):
     model = os.environ["GEMINI_MODEL"]
     if not re.fullmatch(r"gemini-[A-Za-z0-9.-]+", model):
