@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from .index import scan
+from .history import changes, history
 from .explore import rank, impact
 from .gemini import answer, context
 
@@ -33,6 +34,9 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         if url.path == "/":
             return self.send(Path(__file__).with_name("app.html").read_bytes())
+        if url.path == "/changes":
+            base = "HEAD~1" if parse_qs(url.query).get("previous") == ["1"] else "HEAD"
+            return self.send(changes(self.server.root, self.server.items, base))
         if url.path != "/search":
             return self.send({},404)
         params = parse_qs(url.query)
@@ -42,7 +46,8 @@ class Handler(BaseHTTPRequestHandler):
         name = params.get("name",[""])[0]
         if name not in items:
             name = names[0] if names else None
-        self.send(dict(total=len(items), skipped=self.server.skipped, results=names[:100],
+        log = history(self.server.root, items[name].file) if name and hasattr(self.server, "root") else []
+        self.send(dict(history=log, total=len(items), skipped=self.server.skipped, results=names[:100],
                        selected=vars(items[name]) if name else None,
                        impact=list(impact(items,name)), evidence=context(items,names) if q.strip() else "",
                        ready=bool(os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL"))))
@@ -75,6 +80,7 @@ def main():
     if not Path(args.root).is_dir():
         parser.error("Choose a project directory")
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
+        server.root = Path(args.root).resolve()
         server.items, server.skipped = scan(args.root)
         server.host = f"127.0.0.1:{server.server_port}"
         print(f"http://{server.host} | {len(server.items)} symbols",flush=True)
