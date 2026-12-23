@@ -2,8 +2,9 @@
 import {useState,useEffect,useRef} from 'react'
 import {GitBranch,Box,Search,FolderGit2,Network,ChartColumn,ArrowRight,RefreshCw,Plus,Code2,MessageSquareText,FileCode,ChevronRight,Layers,Copy,Check,X} from 'lucide-react'
 import MapView from './Map'
+import Overview from './Overview'
 
-const sections=[['Explorer',Code2],['Graph',Network],['Changes',GitBranch],['Insights',ChartColumn],['Ask',MessageSquareText]]
+const sections=[['Explorer',Code2],['Project',FolderGit2],['Graph',Network],['Changes',GitBranch],['Insights',ChartColumn],['Ask',MessageSquareText]]
 const qs=o=>new URLSearchParams(o).toString()
 async function api(path,body){
  const r=await fetch('/api/'+path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
@@ -11,14 +12,23 @@ async function api(path,body){
  if(!r.ok)throw Error(typeof data.detail==='string'?data.detail:'Request failed. Check the input and try again.')
  return data
 }
-function Source({symbol:s}){
+function Source({symbol:s,line}){
+ const source=useRef(null)
+ useEffect(()=>{
+   const box=source.current
+   const row=box.querySelector('pre')?.children[line-s.line]
+   box.scrollTop=0
+   if(row){row.style.background='#21594f';box.scrollTop=row.getBoundingClientRect().top-box.getBoundingClientRect().top-50}
+   return ()=>{if(row)row.style.background=''}
+ },[s,line])
  const [copied,copy]=useState(false)
- return <><div className="bar"><FileCode size={17}/><code>{s.file}</code><small>L{s.line}–{s.end}</small>
+ return <div ref={source} style={{maxHeight:480,overflow:'auto'}}><div className="bar"><FileCode size={17}/><code>{s.file}</code><small>L{s.line}–{s.end}</small>
  <button className="icon" title="Copy source" onClick={async()=>{await navigator.clipboard.writeText(s.code);copy(true);setTimeout(()=>copy(false),1200)}}>{copied?<Check/>:<Copy/>}</button></div>
- <div className="source"><pre>{s.code.split('\n').map((line,i)=><div key={i}><i>{i+s.line}</i>{line.split(/(#[^\n]*|\b(?:def|async|class|return|for|in|if|else|with|import|from|True|False|None|try|except|raise|not|and|or|while|yield)\b|'[^']*'|"[^"]*")/g).map((part,j)=>j%2?<em key={j} className={/^[#'"]/.test(part)?'literal':''}>{part}</em>:part)}</div>)}</pre></div></>
+ <div className="source" style={{maxHeight:"none",overflow:"visible"}}><pre>{s.code.split('\n').map((line,i)=><div key={i}><i>{i+s.line}</i>{line.split(/(#[^\n]*|\b(?:def|async|class|return|for|in|if|else|with|import|from|True|False|None|try|except|raise|not|and|or|while|yield)\b|'[^']*'|"[^"]*")/g).map((part,j)=>j%2?<em key={j} className={/^[#'"]/.test(part)?'literal':''}>{part}</em>:part)}</div>)}</pre></div></div>
 }
 
 export default function Page(){
+ const [info,overview]=useState(null),[line,highlight]=useState(0)
  const [projects,setProjects]=useState([]),[project,choose]=useState('local'),[data,show]=useState(null)
  const [tab,view]=useState('Explorer'),[repo,url]=useState(''),[busy,progress]=useState(''),[error,fail]=useState('')
  const [draft,type]=useState(''),[q,query]=useState(''),[offset,page]=useState(0),[rows,graph]=useState([])
@@ -26,13 +36,13 @@ export default function Page(){
  const [open,toggle]=useState(true),[loading,spin]=useState(true),[history,remember]=useState([])
  const request=useRef(0)
  const s=data?.selected
- async function search(text='',name='',id=project,skip=0){
+ async function search(text='',name='',id=project,skip=0,target=0){
    const n=++request.current
    fail('');spin(true);answer(null);wait(false)
    try{
      const d=await api('search?'+qs({project:id,q:text,name,offset:skip}))
      if(n!==request.current)return
-     show(d);query(text);page(skip)
+     show(d);query(text);page(skip);highlight(target)
    }catch(e){if(n===request.current)fail(e.message)}
    finally{if(n===request.current)spin(false)}
  }
@@ -44,6 +54,7 @@ export default function Page(){
  useEffect(()=>{api('projects').then(p=>{setProjects(p);switchProject(p.find(x=>x.id===sessionStorage.getItem('repo'))?.id||'local')}).catch(e=>fail(e.message))},[])
  useEffect(()=>{
    let live=true
+   if(tab==='Project'){overview(null);api('overview?'+qs({project})).then(r=>live&&overview(r)).catch(e=>fail(e.message))}
    if(tab==='Graph')api('graph?'+qs({project})).then(r=>live&&graph(r)).catch(e=>fail(e.message))
    if(tab==='Changes'){changes(null);api('changes?'+qs({project,previous})).then(r=>live&&changes(r)).catch(e=>fail(e.message))}
    return ()=>{live=false}
@@ -62,7 +73,7 @@ export default function Page(){
      }
    }catch(e){fail(e.message)}finally{progress('')}
  }
- function pick(name){view('Explorer');search(q,name,project,offset)}
+ function pick(name,target=0){view('Explorer');search(q,name,project,offset,target)}
  async function ask(online){
    const n=request.current;wait(true);fail('')
    try{
@@ -84,13 +95,14 @@ export default function Page(){
  <div className="heading"><h1>{tab==='Explorer'?'Code explorer':tab==='Ask'?'Ask RepoMind':tab}</h1><small>{data?.mode}</small></div>
  <form className="search" onSubmit={e=>{e.preventDefault();if(tab!=='Ask')view('Explorer');search(draft.trim())}}><Search/><input aria-label="Search code" maxLength={500} placeholder={tab==='Ask'?'Ask a question about this repository':'Search functions, classes, or keywords…'} value={draft} onChange={e=>type(e.target.value)}/><button disabled={loading}>{loading?'Searching…':tab==='Ask'?'Find sources':'Search'}</button></form>
  {data&&<>
- <div className="meta"><span>{data.files} Python files</span><span>{data.total} symbols</span><span>{data.edges} calls</span><span>{data.ms} ms</span></div>
+ <div className="meta"><span>{data.files} Python {data.files===1?'file':'files'}</span><span>{data.total} symbols</span><span>{data.edges} call links</span><span>{data.sites} call sites</span><span>{data.ms} ms</span></div>
+ {tab==='Project'&&<Overview info={info} pick={pick}/>}
  {tab==='Explorer'&&<div className="grid"><article className="symbols"><div className="bar">Symbols <small>{data.count} found</small></div>
  <div className="scroll">{data.results.map(name=><button title={name} key={name} className={s?.name===name?'selected':''} onClick={()=>pick(name)}><Box/><span>{name.split('.').pop()}<small>{name.split('.').slice(0,-1).join('.')}</small></span></button>)}</div>
  {data.count>60&&<footer><button disabled={!offset} onClick={()=>search(q,'',project,offset-60)}>Previous</button> {offset/60+1} <button disabled={offset+60>=data.count} onClick={()=>search(q,'',project,offset+60)}>Next</button></footer>}</article>
- {s?<article><Source symbol={s}/><div className="bar"><strong>Connections</strong><button onClick={()=>view('Graph')}><Network/> Open graph</button></div>
- <div className="pad"><h3>Calls</h3>{Object.entries(s.calls).map(([n,l])=>link(n,'L'+l))}{!Object.keys(s.calls).length&&<small>None resolved</small>}
- <h3>Change impact</h3>{data.impact.map(x=>link(x.name,'Depth '+x.depth+' · L'+x.line+' via '+x.via))}{!data.impact.length&&<small>No resolved callers</small>}
+ {s?<article><Source symbol={s} line={line}/><div className="bar"><strong>Connections</strong><button onClick={()=>view('Graph')}><Network/> Open graph</button></div>
+ <div className="pad"><h3>Calls</h3>{Object.entries(s.sites).map(([n,ls])=>link(n,'L'+ls.join(', L')))}{!Object.keys(s.calls).length&&<small>None resolved</small>}
+ <h3>Change impact</h3>{data.impact.map(x=><div key={x.name}>{link(x.name,'Depth '+x.depth+' via '+x.via)}{x.lines.map((l,i)=><button key={i} onClick={()=>pick(x.name,l)}>L{l}</button>)}</div>)}{!data.impact.length&&<small>No resolved callers</small>}
  <h3>File history</h3>{data.history.map(h=><p key={h}>{h}</p>)}{!data.history.length&&<small>No commits available</small>}</div></article>:<article className="pad">No matching symbols. Try a shorter query.</article>}</div>}
  {tab==='Graph'&&<MapView rows={rows} selected={s} pick={pick}/>}
  {tab==='Changes'&&<article><div className="bar">Compare with<select aria-label="Git baseline" value={String(previous)} onChange={e=>base(e.target.value==='true')}><option value="true">Previous commit</option><option value="false">HEAD</option></select></div><div className="pad">{!diff?'Reading Git…':!diff.available?'Baseline unavailable.':!diff.changes.length?'No indexed definitions changed.':diff.changes.map(x=><div key={x.name}>{link(x.name,x.callers+' callers')}{x.tests.map(t=>link(t,'Suggested test'))}</div>)}</div></article>}

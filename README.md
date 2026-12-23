@@ -34,6 +34,8 @@ Install requirements-services.txt for neural or distributed mode. The original l
 
 ## Five-minute tour
 
+For script-based apps, look for the `<module>` symbol. It represents top-level code, including branches. Function and class bodies appear separately. A call link connects a caller and target, while call sites count individual occurrences. In Change impact, click a line number to jump to the caller. Select **Project** to inspect external import counts, Streamlit calls in source order, root requirements and a plain-text README preview. Reimporting an existing GitHub repository replaces its snapshot after a successful download.
+
 1. In **Explorer**, paste https://github.com/pallets/flask into **GitHub repository URL**. Click **Analyze repository**. Switch back using the header dropdown. Git uses existing credentials for authorized private repositories.
 2. Search for **Flask** and select the class. Click a method or caller to open its source. Use **Graph** to switch from direct calls to the whole repository. Filter by module name and click a node.
 3. In **Changes**, compare the working tree with HEAD or its parent. The refresh icon reparses changed local files. Reimport a GitHub link to fetch newer remote commits.

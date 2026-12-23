@@ -21,7 +21,7 @@ export default function MapView({rows,selected,pick}){
    })))
    const ids=new Set(nodes.map(n=>n.id))
    const edges=rows.filter(r=>ids.has(r.id)).flatMap(r=>r.calls.filter(c=>ids.has(c)).map(c=>({
-     id:r.id+'>'+c,source:r.id,target:c,markerEnd:{type:MarkerType.ArrowClosed,color:'#18977c'},style:{stroke:'#18977c',strokeWidth:1.7}
+     id:r.id+'>'+c,source:r.id,target:c,label:all?undefined:'L'+r.sites[c].join(', L'),markerEnd:{type:MarkerType.ArrowClosed,color:'#18977c'},style:{stroke:'#18977c',strokeWidth:1.7}
    })))
    return {nodes,edges}
  },[rows,selected,filter,scope])
@@ -29,5 +29,5 @@ export default function MapView({rows,selected,pick}){
  <div className="bar"><strong>Dependency graph</strong><select aria-label="Graph scope" value={scope} onChange={e=>scopeTo(e.target.value)}><option value="focus">Direct connections</option><option value="all">Whole repository</option></select>
  {scope==='all'&&<input placeholder="Filter nodes" value={filter} onChange={e=>filterBy(e.target.value)}/>}</div>
  <div className="flow"><ReactFlow key={scope+filter+selected?.name+rows.length} {...graph} fitView minZoom={0.01} maxZoom={2} fitViewOptions={{maxZoom:1.1}} onlyRenderVisibleElements nodesConnectable={false} nodesDraggable={false} onNodeClick={(_,n)=>pick(n.id)}><Background/><Controls showInteractive={false}/></ReactFlow></div>
- <footer>{graph.nodes.length} symbols · {graph.edges.length} calls · Select a node to inspect its source</footer></article>
+ <footer>{graph.nodes.length} symbols · {graph.edges.length} call links · Select a node to inspect its source</footer></article>
 }

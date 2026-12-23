@@ -1,0 +1,27 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:'chrome'})
+try {
+ const page=await browser.newPage()
+ page.setDefaultTimeout(9000)
+ const click=name=>page.getByRole('button',{name,exact:true}).click()
+ await page.goto('http://127.0.0.1:8780')
+ await page.locator('.source').waitFor()
+ await page.getByLabel('Repository',{exact:true}).selectOption({label:'Harikowshik/AI-Medical-Image'})
+ await page.getByText('3 call sites',{exact:true}).waitFor()
+ await page.getByLabel('Search code').fill('process_uploaded_image')
+ await click('Search')
+ await page.getByRole('button',{name:'L304',exact:true}).waitFor()
+ await click('L322')
+ await page.waitForFunction(()=>document.querySelector('.source pre')?.children[321]?.style.background)
+ const line=page.locator('.source pre > div').nth(321)
+ assert((await line.innerText()).includes('process_uploaded_image'))
+ assert(await line.evaluate(el=>{const b=el.getBoundingClientRect(),p=el.closest('.source').parentElement.getBoundingClientRect();return b.top>=p.top&&b.bottom<=p.bottom}))
+ await click('Graph')
+ await page.locator('.react-flow__edge').nth(1).waitFor()
+ await click('Project')
+ await page.getByText('streamlit',{exact:false}).first().waitFor()
+ await page.locator('.answer').waitFor()
+ assert.equal(await page.locator('.scroll button').count(),54)
+ console.log('Medical repository: line navigation, graph and Project view verified')
+} finally {await browser.close()}
