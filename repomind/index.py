@@ -1,4 +1,6 @@
 import ast
+from hashlib import sha256
+from dataclasses import replace
 import os
 import tokenize
 from dataclasses import dataclass
@@ -17,9 +19,10 @@ class Symbol:
     calls: dict
 
 
-def scan(root):
+def scan(root, cache=None):
     root = Path(root).resolve(strict=True)
     items, skipped = {}, []
+    updated = {}
     for folder, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in SKIP
                          and not (Path(folder) / d).is_symlink()
@@ -35,6 +38,11 @@ def scan(root):
                     continue
                 with tokenize.open(path) as f:
                     source = f.read()
+                digest = sha256(source.encode()).digest()
+                if cache is not None and rel in cache and cache[rel][0] == digest:
+                    updated[rel] = cache[rel]
+                    items.update(cache[rel][1])
+                    continue
                 tree = ast.parse(source)
             except (SyntaxError, UnicodeError, OSError, ValueError, RecursionError):
                 skipped.append(rel)
@@ -59,6 +67,7 @@ def scan(root):
                 if isinstance(cls, ast.ClassDef):
                     definitions.extend((method, cls.name + ".") for method in cls.body
                                        if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)))
+            parsed = {}
             for node, owner in definitions:
                 if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     continue
@@ -72,8 +81,16 @@ def scan(root):
                     if owner and first in {"self", "cls"} and dot:
                         target = f"{module}.{owner}{rest}"
                     calls.setdefault(target, call.lineno)
-                items[name] = Symbol(name, rel, node.lineno, node.end_lineno,
+                parsed[name] = Symbol(name, rel, node.lineno, node.end_lineno,
                                      "\n".join(lines[node.lineno-1:node.end_lineno]), calls)
-    for item in items.values():
-        item.calls = {k: v for k, v in item.calls.items() if k in items}
-    return items, skipped
+            updated[rel] = digest, parsed
+            items.update(parsed)
+    if cache is not None:
+        cache.clear()
+        cache.update(updated)
+    # Keep unresolved edges in the cache so a newly added file can satisfy them.
+    def resolve(target):
+        return target if target in items else "src." + target
+    return {name: replace(item, calls={resolve(k):v for k,v in item.calls.items()
+                                       if resolve(k) in items})
+            for name,item in items.items()}, skipped

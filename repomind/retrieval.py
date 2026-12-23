@@ -43,6 +43,14 @@ class Search:
         return vec / max(np.linalg.norm(vec),1e-10)
 
     def __call__(self, question):
+        results = self.ranked(question)
+        query = question.strip().casefold()
+        if not query:
+            return results
+        exact = [n for n in self.names if query in (n.casefold(),n.split(".")[-1].casefold())]
+        return list(dict.fromkeys(exact + results))
+
+    def ranked(self, question):
         lexical = rank(self.items,question)
         if self.mode == "BM25" or not question.strip():
             return lexical
