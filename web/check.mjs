@@ -1,0 +1,50 @@
+import {chromium} from 'playwright'
+import assert from 'node:assert/strict'
+const browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||'chrome',headless:true})
+const page=await browser.newPage({viewport:{width:1360,height:880}})
+const errors=[]
+page.on('pageerror',e=>errors.push(e.message))
+const click=name=>page.getByRole('button',{name,exact:true}).click()
+const see=text=>page.getByText(text,{exact:false}).first().waitFor()
+page.setDefaultTimeout(15000)
+try{
+ await page.goto(process.env.STUDIO_URL||'http://127.0.0.1:8780')
+ await page.locator('.source').waitFor()
+ await page.getByLabel('Search code').fill('scan')
+ await click('Search')
+ await page.locator('.bar code').filter({hasText:'repomind/index.py'}).waitFor()
+ await click('Graph')
+ await page.locator('.react-flow__node').first().waitFor()
+ await page.getByLabel('Graph scope').selectOption('all')
+ await page.getByPlaceholder('Filter nodes').fill('scan')
+ await page.locator('.react-flow__node').first().click()
+ await click('Changes')
+ await page.getByLabel('Git baseline').selectOption('false')
+ await click('Insights')
+ await see('Match rate')
+ await click('Ask')
+ await click('Local review')
+ await see('Called by:')
+ await click('Explorer')
+ await page.setViewportSize({width:390,height:844})
+ await page.waitForTimeout(350)
+ assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Mobile overflow')
+ await page.setViewportSize({width:1360,height:880})
+ await page.getByLabel('GitHub repository URL').fill('wrong')
+ await click('Analyze repository')
+ await page.getByRole('alert').waitFor()
+ if(process.env.TEST_IMPORT){
+   await page.getByLabel('GitHub repository URL').fill('https://github.com/pallets/flask')
+   await click('Analyze repository')
+   await page.waitForFunction(()=>document.querySelector('header select').value!=='local',null,{timeout:160000})
+   await page.getByLabel('Search code').fill('Flask')
+   await click('Search')
+   await page.locator('.bar code').filter({hasText:'src/flask/app.py'}).waitFor()
+   await page.getByLabel('Repository',{exact:true}).selectOption('local')
+ }
+ assert.deepEqual(errors,[])
+ console.log('Browser checks passed')
+} catch(e){
+ console.log((await page.locator('body').innerText()).slice(0,400),errors)
+ throw e
+} finally{await browser.close()}
