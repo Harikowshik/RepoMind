@@ -72,7 +72,7 @@ async function load(name=''){
  const data=await (await fetch('/search?'+new URLSearchParams({q:question,name}))).json();
  if(v!==version)return;
  const s=data.selected;
- set('stats','Python · '+data.total+' symbols · '+data.skipped.length+' skipped');
+ set('stats',data.mode+' · '+data.total+' symbols · '+data.skipped.length+' skipped');
  set('status',s?'':'No matching definitions. Try a function name or a shorter query.');
  for(const id of ['list','calls','impact'])set(id,'');
  el('panel').hidden=!s;if(!s)return;

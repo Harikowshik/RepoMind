@@ -6,7 +6,8 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 from .index import scan
 from .history import changes, history
-from .explore import rank, impact
+from .explore import impact
+from .retrieval import Search
 from .gemini import answer, context
 
 
@@ -42,12 +43,12 @@ class Handler(BaseHTTPRequestHandler):
         params = parse_qs(url.query)
         q = params.get("q",[""])[0][:500]
         items = self.server.items
-        names = rank(items,q)
+        names = self.server.search(q)
         name = params.get("name",[""])[0]
         if name not in items:
             name = names[0] if names else None
         log = history(self.server.root, items[name].file) if name and hasattr(self.server, "root") else []
-        self.send(dict(history=log, total=len(items), skipped=self.server.skipped, results=names[:100],
+        self.send(dict(mode=self.server.search.mode, history=log, total=len(items), skipped=self.server.skipped, results=names[:100],
                        selected=vars(items[name]) if name else None,
                        impact=list(impact(items,name)), evidence=context(items,names) if q.strip() else "",
                        ready=bool(os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL"))))
@@ -64,7 +65,7 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(q,str) or not q.strip() or len(q)>500:
                 return self.send({},400)
             items = self.server.items
-            evidence = context(items,rank(items,q))
+            evidence = context(items,self.server.search(q))
             if not evidence:
                 return self.send({},400)
             self.send(dict(answer=answer(q,evidence)))
@@ -76,12 +77,19 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("root", nargs="?", default="demo")
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--hybrid", action="store_true", help="Enable local LSA with NumPy")
     args = parser.parse_args()
     if not Path(args.root).is_dir():
         parser.error("Choose a project directory")
     with ThreadingHTTPServer(("127.0.0.1",args.port),Handler) as server:
         server.root = Path(args.root).resolve()
         server.items, server.skipped = scan(args.root)
+        try:
+            server.search = Search(server.items,args.hybrid)
+        except ImportError:
+            parser.error("Install requirements-hybrid.txt before using --hybrid")
+        except ValueError as exc:
+            parser.error(str(exc))
         server.host = f"127.0.0.1:{server.server_port}"
         print(f"http://{server.host} | {len(server.items)} symbols",flush=True)
         server.serve_forever()

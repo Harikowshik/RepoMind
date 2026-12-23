@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 from urllib.request import urlopen, Request
 from urllib.error import HTTPError
+from repomind.retrieval import Search
 from repomind.__main__ import Handler, ThreadingHTTPServer, scan
 
 
@@ -12,10 +13,16 @@ class Web(unittest.TestCase):
         server = ThreadingHTTPServer(("127.0.0.1",0), Handler)
         server.host = f"127.0.0.1:{server.server_port}"
         server.items, server.skipped = scan("demo")
+        server.root = "demo"
+        server.search = Search(server.items)
         self.url = "http://" + server.host
         threading.Thread(target=server.serve_forever,daemon=True).start()
         self.addCleanup(server.server_close)
         self.addCleanup(server.shutdown)
+
+    def test_changes(self):
+        with urlopen(self.url+"/changes?previous=1") as response:
+            self.assertEqual(json.load(response)["base"], "HEAD~1")
 
     def test_search(self):
         with urlopen(self.url) as page:
