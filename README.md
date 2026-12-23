@@ -44,6 +44,10 @@ For script-based apps, look for the `<module>` symbol. It represents top-level c
 
 ## How it works
 
+In **Graph → Call order**, choose a caller to see each resolved call in source order. Select a line to inspect the call site or a method to open the implementation. This is a static view. It does not simulate conditions, loops, callbacks or runtime dispatch.
+
+The index resolves named imports through re-exports, nested functions, direct local constructor assignments and fields initialized in `__init__`. Ambiguous assignments can leave methods unresolved. To check the example pipeline, load Harikowshik/ultimate-rag-engine in Studio and run `node web/rag-check.mjs` from the repository root.
+
 | Layer | Files | Responsibility |
 | --- | --- | --- |
 | Dashboard | web/app | Next.js static export, React Flow graph, source view and per-tab selection |
