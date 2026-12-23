@@ -1,0 +1,6 @@
+-r requirements-studio.txt
+celery>=5,<6
+redis>=5,<8
+psycopg[binary]>=3,<4
+fastembed>=0.6,<1
+qdrant-client>=1.14,<2
