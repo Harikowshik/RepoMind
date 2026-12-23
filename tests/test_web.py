@@ -1,0 +1,44 @@
+import json
+import threading
+import unittest
+from unittest.mock import patch
+from urllib.request import urlopen, Request
+from urllib.error import HTTPError
+from repomind.__main__ import Handler, ThreadingHTTPServer, scan
+
+
+class Web(unittest.TestCase):
+    def setUp(self):
+        server = ThreadingHTTPServer(("127.0.0.1",0), Handler)
+        server.host = f"127.0.0.1:{server.server_port}"
+        server.items, server.skipped = scan("demo")
+        self.url = "http://" + server.host
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+
+    def test_search(self):
+        with urlopen(self.url) as page:
+            self.assertIn("Explore your codebase",page.read().decode())
+        with urlopen(self.url+"/search?q=discount") as r:
+            result = json.load(r)
+            self.assertEqual(result["impact"][-1]["name"],"orders.receipt")
+            self.assertIn("[1] pricing.py:1",result["evidence"])
+
+    @patch.dict("os.environ",GEMINI_API_KEY="fake",GEMINI_MODEL="gemini-test")
+    @patch("repomind.gemini.urlopen")
+    def test_preview_matches_post(self, mock):
+        mock.return_value.__enter__.return_value.read.return_value = json.dumps(
+            {"candidates":[{"content":{"parts":[{"text":"Discount [1]"}]}}]})
+        headers = {"Content-Type":"application/json","Origin":self.url}
+        with urlopen(Request(self.url+"/ask",b'{"q":"discount"}',headers)) as r:
+            self.assertEqual(json.load(r)["answer"],"Discount [1]")
+        with urlopen(self.url+"/search?q=discount") as r:
+            preview = json.load(r)["evidence"]
+        sent = json.loads(mock.call_args.args[0].data)
+        self.assertEqual(sent["contents"][0]["parts"][1]["text"],preview)
+
+    def test_foreign_origin(self):
+        with self.assertRaises(HTTPError) as e:
+            urlopen(Request(self.url+"/ask",b"{}",{"Origin":"https://example.org","Content-Type":"application/json"}))
+        self.assertEqual(e.exception.code,403)
