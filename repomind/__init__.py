@@ -1,0 +1,1 @@
+"""Offline Python project explorer."""
