@@ -24,7 +24,7 @@ try{
  await see('Match rate')
  await click('Ask')
  await page.getByLabel('Project question').fill('scan')
- await page.locator('article form button').click()
+ await page.locator('article form button').first().click()
  await see('Called by:')
  await click('Explorer')
  await page.setViewportSize({width:390,height:844})

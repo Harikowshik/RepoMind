@@ -61,3 +61,16 @@ summary{padding:11px 0;font-weight:600}
 @media(max-width:980px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;padding:14px 4% 6px}.local{display:none}nav{display:flex;margin-top:10px;overflow:auto}nav button{width:auto;padding:9px;gap:6px}.brand{font-size:19px}.grid{grid-template-columns:220px minmax(0,1fr)}}
 @media(max-width:720px){.grid{grid-template-columns:1fr}.scroll{max-height:208px}.flex{flex-wrap:wrap}.import input{flex-basis:100%}.import button{width:100%}header{gap:3px}header select{flex:1;font-size:14px;padding:7px}header .primary{font-size:12px;padding:9px}.body{padding-top:15px}h1{font-size:22px}.heading small{font-size:10px}.meta{gap:6px}.meta span+span{padding-left:6px}.bar{padding:10px}.bar code{max-width:65%}.search{gap:3px;padding-left:10px}.search input{padding-left:4px}.source pre{font-size:12px}}
 @media(max-width:980px){.shell,.grid{min-width:0}.shell{grid-template-columns:minmax(0,1fr)}aside,nav{min-width:0}nav button{flex:none}}
+.chat .bar{padding:0 0 14px;overflow-wrap:anywhere}
+.chat textarea{width:100%;resize:vertical;display:block;margin:14px 0 10px;font:inherit;font-size:16px;padding:15px;border:1px solid #b7cec9;border-radius:12px;background:#f9fcfb;color:inherit}
+.chat .flex,.references{display:flex;flex-wrap:wrap;gap:8px}
+.turn{border-top:1px solid #dde7eb;padding:20px 0}
+.turn>h2{font-size:18px;padding:14px 18px;background:#e1f5ee;border-radius:12px}
+.prose{max-width:82ch;font-size:15px;line-height:1.75}
+.prose p,.prose li{color:#223c47;font-size:15px}
+.prose h1,.prose h2,.prose h3{font-size:18px;letter-spacing:normal;text-transform:none;color:#14594e;margin:20px 0 6px}
+.prose code{background:#edf4f6;padding:2px 5px;border-radius:4px}
+.prose pre{overflow:auto;background:#132c38;padding:14px;color:white;border-radius:10px}
+.prose pre code{background:none}
+.references{margin:15px 0;align-items:center}
+.references button{font-size:12px;overflow-wrap:anywhere;text-align:left}

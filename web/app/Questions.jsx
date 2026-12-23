@@ -1,44 +1,103 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
+import Markdown from 'react-markdown'
+import {Send,BookOpen,MessagesSquare} from 'lucide-react'
+
+const suggestions=['Explain this project in detail','How does data flow through the pipeline?','Which files should I read first?']
+const safeMarkdown={img:()=>null,a:({children})=><span>{children}</span>}
+
+function questionContext(q,rows,previous){
+ const counts=new Map()
+ const words=q.toLowerCase().match(/[a-z0-9]{3,}/g)||[]
+ for(const row of rows){
+   const matches=words.filter(w=>row.file.toLowerCase().includes(w)).length
+   counts.set(row.file,Math.max(counts.get(row.file)||0,100*matches+row.calls.length))
+ }
+ const files=[...counts].sort((a,b)=>b[1]-a[1]).slice(0,6).map(([file])=>file)
+ const follow=previous&&/\b(it|this|that|those|these|them|its|more|above|previous|example|elaborate)\b/i.test(q)
+ let text=q
+ if(follow&&text.length<350)text+='\nEarlier question: '+previous.slice(0,125)
+ if(/project|overview|structure|architect|walkthrough|files|pipeline|data flow|end.to.end/i.test(q)&&text.length<440){
+   text+='\nArchitecture overview. Relevant indexed paths:'
+   for(const file of files)if(text.length+file.length+1<=500)text+=' '+file
+ }
+ return text
+}
+
+function Reply({entry,pick}){
+ return <section className="turn">
+ <h2>{entry.q}</h2>
+ <h3>{entry.online?'Gemini · Project answer':'Local explanation'}</h3>
+ {entry.online?<div className="prose"><Markdown skipHtml components={safeMarkdown}>{entry.response}</Markdown></div>:<pre className="answer" style={{maxHeight:'none'}}>{entry.response}</pre>}
+ {entry.citations&&<p>{entry.citations}</p>}
+ <div className="references">{entry.sources.map(r=>r.name?<button key={r.id} title={r.name} onClick={()=>pick(r.name)}>[{r.id}] {r.label}</button>:<small key={r.id}>[{r.id}] {r.label}</small>)}</div>
+ {entry.evidence&&<details><summary>View question and supporting excerpts</summary><pre className="answer">{entry.prompt+'\n\n'+entry.evidence}</pre></details>}
+ </section>
+}
 
 export default function Questions({api,project,data,pick,history,remember}){
  const [draft,type]=useState('')
  const [key,secret]=useState(''),[model,setModel]=useState('')
- const [busy,wait]=useState(false),[error,fail]=useState('')
- async function submit(q,preview){
-   q=q.trim()
+ const [mode,setMode]=useState(data.ready?'gemini':'local')
+ const [busy,wait]=useState(''),[error,fail]=useState(''),[preview,show]=useState(null)
+ const [rows,setRows]=useState([])
+ const online=mode==='gemini'
+ const ready=data.ready||!!(key.trim()&&model.trim())
+ useEffect(()=>{
+   let live=true
+   api('graph?project='+encodeURIComponent(project)).then(r=>{if(live)setRows(r)}).catch(()=>{})
+   return ()=>{live=false}
+ },[project])
+ async function submit(text,action='ask'){
+   const q=text.trim()
    if(!q||busy)return
-   wait(true);fail('')
+   wait('Reading project files…');fail('')
+   let local
    try{
-     const payload=preview?{project,q,online:true,fingerprint:preview.fingerprint,key,model}:{project,q}
-     const result=await api('explain',payload)
-     remember(h=>[{q,...result,online:!!preview},...h].slice(0,10))
-     type('')
-   }catch(e){fail(e.message)}finally{wait(false)}
+     let prompt=action==='send'?preview.prompt:online?questionContext(q,rows,history[0]?.q):q
+     if(action==='send')local=preview
+     else{
+       local=await api('explain',{project,q:prompt})
+       if(online&&!local.evidence){
+         prompt='Project overview. '+q
+         if(prompt.length>500)prompt=q
+         local=await api('explain',{project,q:prompt})
+       }
+     }
+     local={...local,q,prompt,online:false}
+     if(action==='preview'){show(local);return}
+     let entry=local
+     if(online){
+       if(!local.evidence)throw Error('No sources found. Try an indexed file or function name.')
+       if(!ready)throw Error('Enter a Gemini model and key, or select Local.')
+       wait('Gemini is explaining the project and checking its answer against the sources…')
+       const result=await api('explain',{project,q:prompt,online:true,fingerprint:local.fingerprint,key,model})
+       if(!result.response.trim())throw Error('Gemini returned an empty answer.')
+       entry={...result,q,prompt,online:true}
+     }
+     remember(h=>[entry,...h].slice(0,10));type('');show(null)
+   }catch(e){fail(e.message);if(local?.prompt)show(local)}finally{wait('')}
  }
- const latest=history[0]
- return <article className="pad">
- <h2>Ask about {data.label}</h2>
- <p>Local answers use the README, imports and code. Search for a topic or ask for a walkthrough.</p>
- <form className="search" onSubmit={e=>{e.preventDefault();submit(draft)}}>
- <input aria-label="Project question" maxLength={500} required placeholder="How does this project work?" value={draft} onChange={e=>type(e.target.value)}/>
- <button disabled={busy||!draft.trim()}>Ask</button></form>
- <div className="meta">{['Explain this project in detail','How does the pipeline work?','What libraries are used?'].map(x=><button disabled={busy} key={x} onClick={()=>submit(x)}>{x}</button>)}</div>
- <details><summary>{data.ready?'Gemini configured':key&&model?'Gemini credentials entered':'Set up Gemini · optional'}</summary>
- <p>{data.ready?'A server model and key are configured.':'The server needs a Gemini model ID and API key for AI answers. Enter a new key here, or launch Studio with -Gemini.'}</p>
+ return <article className="pad chat">
+ <div className="bar"><MessagesSquare/><strong>{data.label}</strong>
+ <select aria-label="Answer mode" value={mode} disabled={!!busy} onChange={e=>{setMode(e.target.value);show(null);fail('')}}>
+ <option value="gemini">Gemini</option><option value="local">Local only</option></select></div>
+ <p>{online?'Ask Gemini sends your question, relevant project paths, README or code excerpts and, for follow-ups, the previous question to Google. A second request reviews the draft. API charges may apply.':'Local mode uses indexed code and documentation. Nothing is sent to Google.'}</p>
+ {online&&<details open={!ready||undefined}><summary>{data.ready?'Gemini connected':'Gemini settings'}</summary>
  <div className="flex" style={{flexWrap:'wrap'}}><input aria-label="Gemini model ID" autoComplete="off" placeholder="Gemini model ID" value={model} onChange={e=>setModel(e.target.value)}/>
- <input aria-label="Gemini key" type="password" autoComplete="off" placeholder="Replacement API key" value={key} onChange={e=>secret(e.target.value)}/>
+ <input aria-label="Gemini key" type="password" autoComplete="off" placeholder="API key" value={key} onChange={e=>secret(e.target.value)}/>
  <button onClick={()=>{secret('');setModel('')}}>Clear</button></div>
- <small>Values stay in this component until you leave Ask or clear them. Only Send to Gemini submits them.</small></details>
- {busy&&<div role="status">Preparing your answer…</div>}{error&&<div role="alert">{error}</div>}
- {latest&&<><h3>{latest.online?'Gemini review':'Local explanation'}</h3>
- <h2>{latest.q}</h2><pre className="answer" style={{maxHeight:'none'}}>{latest.response}</pre>
- {latest.citations&&<p>{latest.citations}</p>}
- {latest.sources.map(r=>r.name?<button key={r.id} className="row" onClick={()=>pick(r.name)}>[{r.id}] {r.label}</button>:<p key={r.id}>[{r.id}] {r.label}</p>)}
- {latest.evidence&&!latest.online&&<details><summary>Review sources and ask Gemini</summary>
- <pre className="answer">{latest.evidence}</pre>
- <p>Two requests send this question and evidence to Google, then include the draft for review. Check for sensitive data and possible API costs.</p>
- <button className="primary" disabled={busy||!(data.ready||(key.trim()&&model.trim()))} onClick={()=>submit(latest.q,latest)}>Send to Gemini</button></details>}</>}
- {history.length>1&&<h3>Earlier questions</h3>}
- {history.slice(1).map((r,i)=><details key={i}><summary>{r.q}</summary><pre className="answer">{r.response}</pre></details>)}
+ <small>Overrides clear when you leave Ask. Credentials are submitted only for a Gemini answer.</small></details>}
+ <form onSubmit={e=>{e.preventDefault();submit(draft)}}>
+ <textarea aria-label="Project question" maxLength={500} required disabled={!!busy} rows={3} placeholder="Ask how a feature works, where it is implemented, or what to change…" value={draft} onChange={e=>{type(e.target.value);show(null)}} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();submit(draft)}}}/>
+ <div className="flex"><button className="primary" disabled={!!busy||!draft.trim()||(online&&!ready)}><Send/>{online?'Ask Gemini':'Ask locally'}</button>
+ {online&&<button type="button" disabled={!!busy||!draft.trim()} onClick={()=>submit(draft,'preview')}><BookOpen/>Preview sources</button>}</div></form>
+ <div className="meta">{suggestions.map(x=><button disabled={!!busy} key={x} onClick={()=>{type(x);show(null);if(!online)submit(x)}}>{x}</button>)}</div>
+ {busy&&<div role="status">{busy}</div>}{error&&<div role="alert">{error}</div>}
+ {preview&&!busy&&<><pre className="answer">{preview.prompt+'\n\n'+preview.evidence}</pre>
+ <button disabled={!ready} onClick={()=>submit(preview.q,'send')}>Send reviewed sources to Gemini</button>
+ <button onClick={()=>{remember(h=>[preview,...h].slice(0,10));show(null)}}>Show local answer</button></>}
+ {history.length>0&&<><Reply entry={history[0]} pick={pick}/>
+ <button onClick={()=>{remember([]);show(null)}}>Clear conversation</button></>}
+ {history.slice(1).map((entry,i)=><details key={i}><summary>{entry.q}</summary><Reply entry={entry} pick={pick}/></details>)}
  </article>
 }
