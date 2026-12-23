@@ -1,4 +1,5 @@
 import ast
+from .scopes import scopes, resolve
 from hashlib import sha256
 from dataclasses import replace, field
 import os
@@ -18,18 +19,6 @@ class Symbol:
     code: str
     calls: dict
     sites: dict = field(default_factory=dict)
-
-
-def scoped_calls(node):
-    """Walk executable statements without attributing nested bodies to the parent."""
-    pending = list(node.body)
-    while pending:
-        current = pending.pop()
-        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
-            continue
-        if isinstance(current, ast.Call):
-            yield current
-        pending.extend(ast.iter_child_nodes(current))
 
 
 def scan(root, cache=None, metadata=None):
@@ -75,30 +64,13 @@ def scan(root, cache=None, metadata=None):
                     for a in node.names:
                         aliases[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
             lines = source.splitlines()
-            definitions = [(node, "") for node in tree.body]
-            for cls in tree.body:
-                if isinstance(cls, ast.ClassDef):
-                    definitions.extend((method, cls.name + ".") for method in cls.body
-                                       if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)))
             parsed = {}
-            definitions.append((tree,""))
             widgets = []
-            for node, owner in definitions:
-                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
-                    continue
+            for node,name,sites in scopes(tree,module,aliases):
                 script = node is tree
-                name = f"{module}.<module>" if script else f"{module}.{owner}{node.name}"
-                sites = {}
-                for call in (() if isinstance(node, ast.ClassDef) else scoped_calls(node)):
-                    if not isinstance(call.func,(ast.Name,ast.Attribute)):
-                        continue
-                    first, dot, rest = ast.unparse(call.func).partition(".")
-                    target = aliases.get(first, f"{module}.{first}") + dot + rest
-                    if owner and first in {"self", "cls"} and dot:
-                        target = f"{module}.{owner}{rest}"
+                for target,locations in sites.items():
                     if target.startswith("streamlit."):
-                        widgets.append((call.lineno, target, name))
-                    sites.setdefault(target, []).append(call.lineno)
+                        widgets.extend((line,target,name) for line in locations)
                 start,end = (1,len(lines)) if script else (node.lineno,node.end_lineno)
                 excerpt = lines[start-1:end]
                 if script:
@@ -110,7 +82,8 @@ def scan(root, cache=None, metadata=None):
             imports = sorted({a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n,ast.Import)
                               for a in n.names} | {n.module.split(".")[0] for n in ast.walk(tree)
                               if isinstance(n,ast.ImportFrom) and not n.level and n.module})
-            updated[rel] = digest, parsed, dict(imports=imports, widgets=sorted(widgets))
+            updated[rel] = digest, parsed, dict(imports=imports, widgets=sorted(widgets),
+                exports={module+'.'+k:v for k,v in aliases.items()})
             items.update(parsed)
     if metadata is not None:
         metadata.update({rel:entry[2] for rel,entry in updated.items()})
@@ -118,17 +91,17 @@ def scan(root, cache=None, metadata=None):
         cache.clear()
         cache.update(updated)
     # Keep unresolved edges in the cache so a newly added file can satisfy them.
-    def resolve(target):
-        return target if target in items else "src." + target
+    exports = {k:v for entry in updated.values() for k,v in entry[2]["exports"].items()}
     resolved = {}
     for name,item in items.items():
         sites = {}
         for target, locations in item.sites.items():
-            key = resolve(target)
+            key = resolve(target,items,exports)
             if key in items:
                 sites.setdefault(key,[]).extend(locations)
         for locations in sites.values():
             locations.sort()
+        sites = dict(sorted(sites.items(),key=lambda pair:pair[1][0]))
         if name.endswith(".<module>") and not sites and not updated[item.file][2]["widgets"]:
             continue
         resolved[name] = replace(item, calls={k:v[0] for k,v in sites.items()},sites=sites)
