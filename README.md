@@ -1,76 +1,84 @@
 # RepoMind
-Find a Python definition, read its source and trace which callers could be affected by an edit. Everything runs locally until you explicitly send a question to Gemini.
+[![RepoMind tests](https://github.com/Harikowshik/RepoMind/actions/workflows/tests.yml/badge.svg)](https://github.com/Harikowshik/RepoMind/actions/workflows/tests.yml)
 
-## Try it in one minute
+Explore a Python repository, follow calls between functions and identify tests that might be affected by an edit. RepoMind works locally without an AI key. Optionally send selected excerpts to Gemini for an explanation and a second review.
 
-In the dashboard, paste a trusted Python repository URL such as https://github.com/pallets/flask into **GitHub repository URL** and click **Analyze repository**. Search the imported code or select **Return to local project**. Each tab remembers its selection. The server keeps the three latest temporary checkouts until shutdown. Imports require Git and network access. Projects over 2,000 symbols use BM25 alone.
+## Start on Windows
 
-Use Python 3.12 or newer. No pip installs or database setup.
+Use PowerShell in this folder with Python 3.12, Git, Node.js 24 or 26 and npm installed. The first launch installs dependencies and builds the frontend.
 
-    python -m repomind demo
+    .\Studio.ps1
 
-Windows PowerShell users can also run `.\Start.ps1` from the repository folder. Open http://127.0.0.1:8765 and search for **loyalty discount**. Select pricing.discount. The impact list walks backwards from the edit through subtotal, checkout and receipt. Click checkout to see where it calls the imported alias calculate.
+Open [RepoMind Studio](http://127.0.0.1:8780). Stop a foreground server with Ctrl+C. Use `-Build` after updating dependencies or editing the frontend.
 
-To explore another local checkout, pass its Python import root. Restart after editing files to rebuild the snapshot. Stop with Ctrl+C.
-
-    python -m repomind /path/to/project --port 8765
-    python -m unittest discover -s tests -v
-
-## Optional Gemini answers
-
-In PowerShell 7, enter a model ID supported by your account and type the key at the masked prompt.
-
-    $env:GEMINI_MODEL = Read-Host "Gemini model ID"
-    $env:GEMINI_API_KEY = Read-Host "Gemini API key" -MaskInput
-    .\Start.ps1
-
-Search first. Expand **Ask Gemini** to review the submitted question and up to four ranked excerpts (2,200 characters each). Send only material you have permission to share. Excerpts can contain secrets. The model may make mistakes, so check its source numbers. API usage may cost money. After stopping, clear the key with `Remove-Item Env:GEMINI_API_KEY`.
-
-## Component guide
-
-| File | Responsibility |
+| Goal | PowerShell |
 | --- | --- |
-| repomind/index.py | Parse top-level functions and classes, resolve simple imports and record call lines |
-| repomind/explore.py | BM25 and reverse call traversal |
-| repomind/gemini.py | Assemble numbered excerpts and call the model |
-| repomind/__main__.py | Serve the local snapshot and validate requests |
-| repomind/app.html | Display search, source, impact and preview |
+| Explore a local checkout | `.\Studio.ps1 -Root ..\my-project` |
+| Try the four-symbol example | `.\Studio.ps1 -Root demo -Port 8781` |
+| Combine BM25 and latent semantic analysis | `.\Studio.ps1 -Hybrid` |
+| Use local BGE embeddings and Qdrant | `.\Studio.ps1 -Neural` |
+| Enter Gemini model ID and masked key | `.\Studio.ps1 -Gemini` |
+| Build and launch again | `.\Studio.ps1 -Build` |
 
-## Limits and roadmap
+The neural option downloads model weights on first use. Model files are cached under .cache/models. Qdrant uses in-memory collections. LSA falls back to lexical search above 2,000 symbols. For CPU use, start with a small project.
 
-This prototype is for trusted local folders. It skips hidden directories, common build folders, malformed files and files above 500 KB. It does not apply gitignore rules. Methods have separate entries. Simple self and cls calls resolve within a class. Dynamic calls, shadowing and re-exports can produce missing or incorrect edges. Each caller appears once along a shortest path. Search shows up to 100 matches.
+## Start on Linux or macOS
 
+    python3.12 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r requirements-studio.txt
+    (cd web && npm ci && npm run build)
+    python -m repomind.studio .
 
-## Explore real changes
+Install requirements-services.txt for neural or distributed mode. The original lightweight dashboard remains available through `python -m repomind demo` on port 8765.
 
-From the project root run the following and visit http://127.0.0.1:8765.
+## Five-minute tour
 
-    python -m repomind .
+1. In **Explorer**, paste https://github.com/pallets/flask into **GitHub repository URL**. Click **Analyze repository**. Switch back using the header dropdown. Git uses existing credentials for authorized private repositories.
+2. Search for **Flask** and select the class. Click a method or caller to open its source. Use **Graph** to switch from direct calls to the whole repository. Filter by module name and click a node.
+3. In **Changes**, compare the working tree with HEAD or its parent. The refresh icon reparses changed local files. Reimport a GitHub link to fetch newer remote commits.
+4. Open **Insights** to see retrieval p95 and nonempty result rate over up to 500 submitted searches. A match is not a correctness judgment.
+5. Return to RepoMind and ask **Where is clone_command used?** in **Ask**. Click **Find sources**, then **Local review**. Local output lists static calls. Gemini mode sends two requests only after an explicit click. The second includes the generated draft. Both calls may incur charges. Inspect the displayed source first.
 
-Open **Review Git changes** and choose the previous commit to include the latest commit and local edits. HEAD compares local edits only. Select a symbol to follow its callers on the left and callees on the right. Git history shows five file commits. Change analysis uses current line ranges. Deleted definitions and edits outside definitions may be missed. Suggested tests are candidates, not coverage guarantees.
+## How it works
 
-To import a trusted project, use Git with an existing authenticated account for private projects. This fetches up to 50 commits into a new directory. No source is executed by the indexer.
+| Layer | Files | Responsibility |
+| --- | --- | --- |
+| Dashboard | web/app | Next.js static export, React Flow graph, source view and per-tab selection |
+| Server | repomind/studio.py | FastAPI, import queue, project snapshots, source preview checks |
+| Index | index.py, explore.py | Python AST, file hashes, reverse edges and breadth-first traversal |
+| Git | import_repo.py, history.py | Shallow checkout, changed line ranges and file history |
+| Retrieval | retrieval.py, vector.py | BM25, optional LSA or FastEmbed BGE with reciprocal rank fusion |
+| Review | workflow.py, gemini.py | LangGraph retrieval, dependency analysis, answer, second review and citation checks |
+| Operations | jobs.py, metrics.py | Local executor and SQLite or Celery, Redis and PostgreSQL |
 
-    python -m repomind.import_repo Harikowshik/RepoMind ../repo-example
-    python -m repomind ../repo-example
+## Verify
 
-## Optional hybrid retrieval
-
-    python -m pip install -r requirements-hybrid.txt
-    python -m repomind . --hybrid
+    python -m unittest discover -s tests -v
     python benchmark.py
 
-The retrieval module fits a local latent semantic analysis model from the snapshot and combines cosine and BM25 rankings with reciprocal rank fusion. Limited to 2,000 symbols and 4,096 vocabulary terms. The benchmark runs four fixed demo queries 25 times and reports top-1 accuracy and p95 search time, excluding indexing. This is a smoke test. Gemini reference checks only validate source numbers.
+Use the same Python environment as Studio. On Windows substitute `.cache\studio\Scripts\python.exe` for python. With Studio running on port 8780 against this repository and Chrome installed, run `npm test` in web. Set TEST_IMPORT=1 to include a real Flask checkout.
 
-## Docker demo
+The benchmark labels 12 questions against this repository with one expected symbol each. Five passes measure warm retrieval latency. In a local run BM25 put 12/12 targets in the first five positions and BM25 + LSA put 11/12 there. Both ranked 7/12 first. This is a smoke test on hand-picked queries, not a general accuracy claim.
+
+## Container deployment
+
+For a single local container with SQLite and the demo project:
 
     docker build -t repomind .
-    docker run --rm -p 127.0.0.1:8765:8765 repomind
+    docker run --rm -p 127.0.0.1:8780:8780 repomind
 
-Use the exact loopback URL above. This local tool has no user authentication. Keep the container port private.
+For the worker stack, set POSTGRES_PASSWORD to a random alphanumeric password in your environment, then run:
 
-## Next milestones
+    docker compose up --build
+    docker compose down
 
-- Incremental indexing and larger labeled evaluation sets
-- Gemini review workflows with evidence checks
-- Next.js workspace with a full repository graph
+Compose keeps Redis and PostgreSQL on the private network. The worker and API share a volume for checkouts and parsed symbols. No public hosting is configured. The server is for a single trusted user on loopback and has no account authentication. Do not expose it to a public network.
+
+## Boundaries
+
+- Indexes Python definitions only. Static analysis can miss dynamic dispatch, decorators, deleted definitions and complex aliases. Suggested tests are candidates, not a coverage guarantee.
+- Choose trusted repositories. Git downloads up to 50 commits and does not initialize submodules. Folders in .gitignore are not automatically excluded. Review snippets for private material.
+- The Studio retains the local snapshot and up to four imported snapshots. Imports use temporary directories. Abrupt termination can leave files in .repomind. Metrics persist locally by project label, without query or source text.
+- Gemini needs GEMINI_MODEL and GEMINI_API_KEY. Never commit a key. Source fingerprints prevent submitting stale excerpts. Reference bounds and model review cannot establish that a claim is true.
+- Large repositories may require substantial memory and time, particularly with neural indexing or the whole graph.

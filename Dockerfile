@@ -17,6 +17,7 @@ COPY --from=dashboard /web/out web/out
 COPY repomind repomind
 COPY demo demo
 ENV REPOMIND_CONTAINER=1 REPOMIND_DATA=/data PYTHONDONTWRITEBYTECODE=1
+RUN mkdir /app/.cache && chown explorer /app/.cache
 USER explorer
 EXPOSE 8780
 CMD ["python","-m","repomind.studio","demo"]

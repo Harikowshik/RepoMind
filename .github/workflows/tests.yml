@@ -34,7 +34,7 @@ jobs:
         run: |
           export POSTGRES_PASSWORD=$(openssl rand -hex 20)
           trap 'docker compose down -v' EXIT
-          docker compose up --build -d
+          docker compose up --build -d --wait --wait-timeout 100 || { docker compose logs studio worker; exit 1; }
           curl -fsS --retry 25 --retry-connrefused --retry-delay 2 http://127.0.0.1:8780/api/search?q=discount | python -c "import sys,json; assert json.load(sys.stdin)['selected']['name']=='pricing.discount'"
           docker compose exec -T worker celery -A repomind.jobs:worker inspect ping --timeout 10
           docker compose exec -T studio python -c "from repomind.jobs import worker; assert worker.control.ping(timeout=5)"

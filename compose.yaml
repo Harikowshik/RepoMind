@@ -7,6 +7,11 @@ services:
       REPOMIND_REDIS_URL: redis://redis:6379/0
       REPOMIND_DATABASE_URL: postgresql://repomind:${POSTGRES_PASSWORD:?Set a random alphanumeric POSTGRES_PASSWORD}@postgres/repomind
     volumes: ["workspace:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8780/api/projects',timeout=3).read()"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
