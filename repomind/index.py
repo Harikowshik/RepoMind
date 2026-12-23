@@ -54,16 +54,23 @@ def scan(root):
                     for a in node.names:
                         aliases[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
             lines = source.splitlines()
-            for node in tree.body:
+            definitions = [(node, "") for node in tree.body]
+            for cls in tree.body:
+                if isinstance(cls, ast.ClassDef):
+                    definitions.extend((method, cls.name + ".") for method in cls.body
+                                       if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)))
+            for node, owner in definitions:
                 if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                     continue
-                name = f"{module}.{node.name}"
+                name = f"{module}.{owner}{node.name}"
                 calls = {}
-                for call in ast.walk(node):
+                for call in (() if isinstance(node, ast.ClassDef) else ast.walk(node)):
                     if not isinstance(call, ast.Call):
                         continue
                     first, dot, rest = ast.unparse(call.func).partition(".")
                     target = aliases.get(first, f"{module}.{first}") + dot + rest
+                    if owner and first in {"self", "cls"} and dot:
+                        target = f"{module}.{owner}{rest}"
                     calls.setdefault(target, call.lineno)
                 items[name] = Symbol(name, rel, node.lineno, node.end_lineno,
                                      "\n".join(lines[node.lineno-1:node.end_lineno]), calls)
