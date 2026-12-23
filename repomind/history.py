@@ -37,6 +37,11 @@ def changes(root, items, base="HEAD"):
                 lo = int(start)
                 hi = lo + max(1, int(count or 1)) - 1
                 for s in by_file[path]:
+                    if s.name.endswith(".<module>") and any(
+                        other.line <= lo and hi <= other.end for other in by_file[path]
+                        if other is not s
+                    ):
+                        continue
                     if lo <= s.end and hi >= s.line:
                         touched.add(s.name)
     except (OSError, subprocess.SubprocessError):

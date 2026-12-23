@@ -1,6 +1,6 @@
 import ast
 from hashlib import sha256
-from dataclasses import replace
+from dataclasses import replace, field
 import os
 import tokenize
 from dataclasses import dataclass
@@ -17,9 +17,22 @@ class Symbol:
     end: int
     code: str
     calls: dict
+    sites: dict = field(default_factory=dict)
 
 
-def scan(root, cache=None):
+def scoped_calls(node):
+    """Walk executable statements without attributing nested bodies to the parent."""
+    pending = list(node.body)
+    while pending:
+        current = pending.pop()
+        if isinstance(current, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)):
+            continue
+        if isinstance(current, ast.Call):
+            yield current
+        pending.extend(ast.iter_child_nodes(current))
+
+
+def scan(root, cache=None, metadata=None):
     root = Path(root).resolve(strict=True)
     items, skipped = {}, []
     updated = {}
@@ -68,29 +81,55 @@ def scan(root, cache=None):
                     definitions.extend((method, cls.name + ".") for method in cls.body
                                        if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)))
             parsed = {}
+            definitions.append((tree,""))
+            widgets = []
             for node, owner in definitions:
-                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
                     continue
-                name = f"{module}.{owner}{node.name}"
-                calls = {}
-                for call in (() if isinstance(node, ast.ClassDef) else ast.walk(node)):
-                    if not isinstance(call, ast.Call):
+                script = node is tree
+                name = f"{module}.<module>" if script else f"{module}.{owner}{node.name}"
+                sites = {}
+                for call in (() if isinstance(node, ast.ClassDef) else scoped_calls(node)):
+                    if not isinstance(call.func,(ast.Name,ast.Attribute)):
                         continue
                     first, dot, rest = ast.unparse(call.func).partition(".")
                     target = aliases.get(first, f"{module}.{first}") + dot + rest
                     if owner and first in {"self", "cls"} and dot:
                         target = f"{module}.{owner}{rest}"
-                    calls.setdefault(target, call.lineno)
-                parsed[name] = Symbol(name, rel, node.lineno, node.end_lineno,
-                                     "\n".join(lines[node.lineno-1:node.end_lineno]), calls)
-            updated[rel] = digest, parsed
+                    if target.startswith("streamlit."):
+                        widgets.append((call.lineno, target, name))
+                    sites.setdefault(target, []).append(call.lineno)
+                start,end = (1,len(lines)) if script else (node.lineno,node.end_lineno)
+                excerpt = lines[start-1:end]
+                if script:
+                    for child in tree.body:
+                        if isinstance(child,(ast.FunctionDef,ast.AsyncFunctionDef,ast.ClassDef)):
+                            for i in range(child.lineno-1,child.end_lineno):
+                                excerpt[i] = ""
+                parsed[name] = Symbol(name,rel,start,end,"\n".join(excerpt),{},sites)
+            imports = sorted({a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n,ast.Import)
+                              for a in n.names} | {n.module.split(".")[0] for n in ast.walk(tree)
+                              if isinstance(n,ast.ImportFrom) and not n.level and n.module})
+            updated[rel] = digest, parsed, dict(imports=imports, widgets=sorted(widgets))
             items.update(parsed)
+    if metadata is not None:
+        metadata.update({rel:entry[2] for rel,entry in updated.items()})
     if cache is not None:
         cache.clear()
         cache.update(updated)
     # Keep unresolved edges in the cache so a newly added file can satisfy them.
     def resolve(target):
         return target if target in items else "src." + target
-    return {name: replace(item, calls={resolve(k):v for k,v in item.calls.items()
-                                       if resolve(k) in items})
-            for name,item in items.items()}, skipped
+    resolved = {}
+    for name,item in items.items():
+        sites = {}
+        for target, locations in item.sites.items():
+            key = resolve(target)
+            if key in items:
+                sites.setdefault(key,[]).extend(locations)
+        for locations in sites.values():
+            locations.sort()
+        if name.endswith(".<module>") and not sites and not updated[item.file][2]["widgets"]:
+            continue
+        resolved[name] = replace(item, calls={k:v[0] for k,v in sites.items()},sites=sites)
+    return resolved, skipped

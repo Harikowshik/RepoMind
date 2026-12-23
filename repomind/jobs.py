@@ -27,7 +27,8 @@ if broker:
         import json
         root = Path(directory)
         checkout(repo,root)
-        items, skipped = scan(root)
+        metadata = {}
+        items, skipped = scan(root,metadata=metadata)
         # Keep source off the broker. Only the API and worker share this volume.
-        (root.parent/"index.json").write_text(json.dumps([[asdict(x) for x in items.values()], skipped]),encoding="utf8")
+        (root.parent/"index.json").write_text(json.dumps([[asdict(x) for x in items.values()], skipped, metadata]),encoding="utf8")
         return len(items)

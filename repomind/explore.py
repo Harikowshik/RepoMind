@@ -35,4 +35,5 @@ def impact(items, start):
             if name not in seen:
                 seen.add(name)
                 queue.append((name, depth+1))
-                yield dict(name=name, via=target, depth=depth+1, line=items[name].calls[target])
+                yield dict(name=name, via=target, depth=depth+1, line=items[name].calls[target],
+                           lines=items[name].sites.get(target,[items[name].calls[target]]))

@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from . import jobs
+from .overview import overview
 from .explore import impact
 from .history import changes, history
 from .index import Symbol, scan
@@ -46,13 +47,18 @@ def fingerprint(q, evidence):
 def snapshot(root,label,cache=None,folder=None,prepared=None,neural=False,hybrid=False):
     start = time.perf_counter()
     cache = dict(cache or {})
-    items, skipped = prepared or scan(root,cache)
+    metadata = {}
+    if prepared:
+        items, skipped, metadata = prepared
+    else:
+        items, skipped = scan(root,cache,metadata)
     search = Search(items,hybrid and not neural and len(items)<=2000)
     if neural and items:
         from .vector import Neural
         search = Neural(search)
     return SimpleNamespace(root=root,label=label,cache=cache,folder=folder,items=items,
-                           skipped=skipped,search=search,seconds=round(time.perf_counter()-start,2))
+                           skipped=skipped,search=search,seconds=round(time.perf_counter()-start,2),
+                           overview=overview(root,metadata),metadata=metadata)
 
 
 def create_app(root,port=8780,data=None,neural=False,hybrid=False):
@@ -111,8 +117,8 @@ def create_app(root,port=8780,data=None,neural=False,hybrid=False):
                 prepared = None
                 if jobs.broker:
                     jobs.prepare.delay(repo,str(path)).get(timeout=180)
-                    rows,skip = json.loads((path.parent/"index.json").read_text(encoding="utf8"))
-                    prepared = ({s["name"]:Symbol(**s) for s in rows},skip)
+                    rows,skip,metadata = json.loads((path.parent/"index.json").read_text(encoding="utf8"))
+                    prepared = ({s["name"]:Symbol(**s) for s in rows},skip,metadata)
                 else:
                     jobs.checkout(repo,path)
                 tasks[key] = {"status":"Indexing definitions"}
@@ -122,10 +128,13 @@ def create_app(root,port=8780,data=None,neural=False,hybrid=False):
                     folder.cleanup()
                     return
             with lock:
-                if len(projects)>=5 and not refresh:
+                existing = next((k for k,p in projects.items() if k!="local" and
+                                 p.label.casefold()==result.label.casefold()),None)
+                destination = refresh or existing or key
+                if len(projects)>=5 and destination not in projects:
                     projects.pop(next(k for k in projects if k!="local"))
-                projects[refresh or key] = result
-                tasks[key] = {"status":"ready","project":refresh or key}
+                projects[destination] = result
+                tasks[key] = {"status":"ready","project":destination}
         except Exception as exc:
             if folder:
                 folder.cleanup()
@@ -167,7 +176,11 @@ def create_app(root,port=8780,data=None,neural=False,hybrid=False):
     @api.get("/api/graph")
     def graph(project:str):
         p = get(project)
-        return [{"id":s.name,"file":s.file,"calls":list(s.calls)} for s in p.items.values()]
+        return [{"id":s.name,"file":s.file,"calls":list(s.calls),"sites":s.sites} for s in p.items.values()]
+
+    @api.get("/api/overview")
+    def project_overview(project:str):
+        return get(project).overview
 
     @api.get("/api/search")
     def search(project:str="local",q:str=Query("",max_length=500),name:str="",offset:int=Query(0,ge=0)):
@@ -180,7 +193,8 @@ def create_app(root,port=8780,data=None,neural=False,hybrid=False):
         item = p.items.get(name) or (p.items[names[offset]] if offset<len(names) else None)
         evidence = context(p.items,names) if q.strip() else ""
         return dict(label=p.label,mode=p.search.mode,total=len(p.items),skipped=p.skipped,
-                    files=len({s.file for s in p.items.values()}),edges=sum(len(s.calls) for s in p.items.values()),
+                    files=len(p.metadata),edges=sum(len(s.calls) for s in p.items.values()),
+                    sites=sum(len(v) for s in p.items.values() for v in s.sites.values()),
                     results=names[offset:offset+60],count=len(names),selected=vars(item) if item else None,
                     impact=list(impact(p.items,item.name)) if item else [],history=history(p.root,item.file) if item else [],
                     evidence=evidence,fingerprint=fingerprint(q,evidence),stats=metrics.stats(p.label),
