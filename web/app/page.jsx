@@ -97,7 +97,7 @@ export default function Page(){
  {tab==='Insights'&&<article className="pad"><h2>Search performance</h2><p>Last 500 submitted searches for this project. Match rate counts nonempty results.</p><div className="cards">{[['Searches',data.stats.queries],['p95 latency',data.stats.p95===null?'—':data.stats.p95+' ms'],['Match rate',data.stats.match===null?'—':data.stats.match+'%'],['Index time',data.indexTime+' s']].map(([k,v])=><div key={k}><small>{k}</small><strong>{v}</strong></div>)}</div><h3>Skipped files · {data.skipped.length}</h3>{data.skipped.map(x=><p key={x}>{x}</p>)}</article>}
  {tab==='Ask'&&<article className="pad"><h2>{q||'Find sources first'}</h2>
  {data.evidence?<><details open={!reply}><summary>Review excerpts</summary><pre className="answer">{data.evidence}</pre></details>
- <p>Local review traces calls. Gemini sends the displayed question and excerpts to Google. Check for secrets before sending.</p>
+ <p>Local review traces calls. Gemini makes two requests to Google. The first sends the question and excerpts. The second includes the draft for review. Check for secrets before sending.</p>
  <div className="flex"><button className="primary" disabled={loading||waiting} onClick={()=>ask(false)}>Local review</button><button disabled={!data.ready||waiting||loading} onClick={()=>ask(true)}>Send to Gemini</button></div>
  {!data.ready&&<small>Gemini is off. Start with -Gemini to enter a model and key locally.</small>}
  {waiting&&<p>Reviewing sources…</p>}{reply&&<><pre className="answer">{reply.response}</pre><small>{reply.citations}</small></>}</>:<p>Search for a symbol or question with matching keywords.</p>}

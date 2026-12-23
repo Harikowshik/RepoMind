@@ -43,11 +43,11 @@ def fingerprint(q, evidence):
     return hashlib.sha256((q+"\n"+evidence).encode()).hexdigest()
 
 
-def snapshot(root,label,cache=None,folder=None,prepared=None,neural=False):
+def snapshot(root,label,cache=None,folder=None,prepared=None,neural=False,hybrid=False):
     start = time.perf_counter()
     cache = dict(cache or {})
     items, skipped = prepared or scan(root,cache)
-    search = Search(items,not neural and len(items)<=2000)
+    search = Search(items,hybrid and not neural and len(items)<=2000)
     if neural and items:
         from .vector import Neural
         search = Neural(search)
@@ -55,13 +55,13 @@ def snapshot(root,label,cache=None,folder=None,prepared=None,neural=False):
                            skipped=skipped,search=search,seconds=round(time.perf_counter()-start,2))
 
 
-def create_app(root,port=8780,data=None,neural=False):
+def create_app(root,port=8780,data=None,neural=False,hybrid=False):
     root = Path(root).resolve(strict=True)
     data = Path(data or os.getenv("REPOMIND_DATA",".repomind")).resolve()
     data.mkdir(parents=True,exist_ok=True)
     metrics = Metrics(data/"metrics.sqlite")
     pool = ThreadPoolExecutor(max_workers=1)
-    projects = {"local":snapshot(root,root.name,neural=neural)}
+    projects = {"local":snapshot(root,root.name,neural=neural,hybrid=hybrid)}
     tasks = {}
     lock = Lock()
 
@@ -103,7 +103,7 @@ def create_app(root,port=8780,data=None,neural=False):
         try:
             if refresh:
                 p = get(refresh)
-                result = snapshot(p.root,p.label,p.cache,p.folder,neural=neural)
+                result = snapshot(p.root,p.label,p.cache,p.folder,neural=neural,hybrid=hybrid)
             else:
                 folder = tempfile.TemporaryDirectory(dir=data,ignore_cleanup_errors=True)
                 path = Path(folder.name)/"source"
@@ -116,7 +116,7 @@ def create_app(root,port=8780,data=None,neural=False):
                 else:
                     jobs.checkout(repo,path)
                 tasks[key] = {"status":"Indexing definitions"}
-                result = snapshot(path,label,folder=folder,prepared=prepared,neural=neural)
+                result = snapshot(path,label,folder=folder,prepared=prepared,neural=neural,hybrid=hybrid)
                 if not result.items:
                     tasks[key] = {"status":"error","message":"No Python definitions found."}
                     folder.cleanup()
@@ -209,7 +209,8 @@ if __name__=="__main__":
     parser.add_argument("root",nargs="?",default=".")
     parser.add_argument("--port",type=int,default=8780)
     parser.add_argument("--neural",action="store_true")
+    parser.add_argument("--hybrid",action="store_true")
     args = parser.parse_args()
-    app = create_app(args.root,args.port,neural=args.neural)
+    app = create_app(args.root,args.port,neural=args.neural,hybrid=args.hybrid)
     host = "0.0.0.0" if os.getenv("REPOMIND_CONTAINER")=="1" else "127.0.0.1"
     uvicorn.run(app,host=host,port=args.port,access_log=False)

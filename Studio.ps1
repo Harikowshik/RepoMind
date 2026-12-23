@@ -3,6 +3,7 @@ param(
     [int]$Port = 8780,
     [switch]$Gemini,
     [switch]$Neural,
+    [switch]$Hybrid,
     [switch]$Build
 )
 $ErrorActionPreference = 'Stop'
@@ -43,6 +44,7 @@ try {
     }
     $options = @('-m','repomind.studio',$Root,'--port',"$Port")
     if ($Neural) { $options += '--neural' }
+    if ($Hybrid) { $options += '--hybrid' }
     & $runtime @options
 } finally {
     $env:GEMINI_API_KEY = $oldKey

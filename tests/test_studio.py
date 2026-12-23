@@ -41,7 +41,9 @@ class Studio(unittest.TestCase):
         with patch("repomind.workflow.answer",return_value="See [8]") as model:
             r = self.client.post("/api/ask",json={**body,"online":True}).json()
             self.assertIn("Unknown",r["citations"])
-            model.assert_called_once_with("hello",d["evidence"])
+            self.assertEqual(model.call_count,2)
+            self.assertEqual(model.call_args_list[0].args,("hello",d["evidence"]))
+            self.assertEqual(model.call_args_list[1].args[1],d["evidence"])
             body["fingerprint"]="stale"
             self.assertEqual(self.client.post("/api/ask",json=body).status_code,409)
         self.assertEqual(len(self.client.get("/api/graph?project=local").json()),2)

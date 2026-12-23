@@ -26,7 +26,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send({"error":"Paste a GitHub repository URL."},400)
         if not self.server.import_lock.acquire(blocking=False):
             return self.send({"error":"Another import is running. Try again shortly."},409)
+        folder = None
         try:
+            clone_command(repo.strip(),Path(tempfile.gettempdir())/secrets.token_hex(12))
             folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
             root = Path(folder.name) / "source"
             cmd = clone_command(repo.strip(), root)
@@ -42,6 +44,7 @@ class Handler(BaseHTTPRequestHandler):
             projects = self.server.projects
             projects[key] = SimpleNamespace(root=root, folder=folder, items=items,
                                             skipped=skipped, search=search, label=label)
+            folder = None
             if len(projects)>3:
                 projects.pop(next(iter(projects)))
             self.send({"project":key, "label":label})
@@ -53,6 +56,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send({"error":"Could not download this repository. Check the URL, Git access and connection."},502)
         finally:
             self.server.import_lock.release()
+            if folder:
+                folder.cleanup()
 
     def log_message(self, *args):
         pass

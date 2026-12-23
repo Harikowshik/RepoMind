@@ -18,6 +18,7 @@ class Web(unittest.TestCase):
         server.hybrid = False
         server.import_lock = threading.Lock()
         self.addCleanup(server.projects.clear)
+        self.addCleanup(lambda: [p.folder.cleanup() for p in server.projects.values()])
         server.search = Search(server.items)
         self.url = "http://" + server.host
         threading.Thread(target=server.serve_forever,daemon=True).start()

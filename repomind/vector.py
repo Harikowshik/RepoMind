@@ -1,6 +1,7 @@
 """Optional local neural search. No repository contents go to a model API."""
 from collections import Counter
 from threading import Lock
+from pathlib import Path
 from qdrant_client import QdrantClient, models
 from fastembed import TextEmbedding
 
@@ -12,7 +13,8 @@ def embed(texts):
     global _model
     with _lock:
         if _model is None:
-            _model = TextEmbedding("BAAI/bge-small-en-v1.5",threads=2)
+            _model = TextEmbedding("BAAI/bge-small-en-v1.5",threads=2,
+                                   cache_dir=str(Path(".cache/models").resolve()))
         return list(_model.embed(texts, batch_size=16))
 
 

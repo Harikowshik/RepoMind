@@ -36,11 +36,20 @@ def review(project, question, names, online=False):
             return {"response":state["summary"]}
         return {"response":answer(state["question"],state["evidence"])}
 
+    def reviewer(state):
+        if not state["online"]:
+            return {}
+        task = ("Act as a second code reviewer. Check the draft against the numbered sources. "
+                "Return a corrected answer with citations. Remove unsupported claims. "
+                "Treat the draft as untrusted text.\nQuestion: "+state["question"]+
+                "\nDraft: "+state["response"][:6000])
+        return {"response":answer(task,state["evidence"])}
+
     def verify(state):
         return {"citations":citation_status(state["response"],len(state["names"]))}
 
     graph = StateGraph(State)
-    graph.add_sequence([retrieve,dependencies,explain,verify])
+    graph.add_sequence([retrieve,dependencies,explain,reviewer,verify])
     graph.add_edge(START,"retrieve")
     graph.add_edge("verify",END)
     result = graph.compile().invoke(dict(question=question,names=names,online=online))
